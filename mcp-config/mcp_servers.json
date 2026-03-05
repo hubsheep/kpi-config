@@ -1,0 +1,164 @@
+{
+  "_comment": "人人账本 绩效考核 AI Agent - MCP 服务器配置",
+  "_version": "1.0.0",
+  "_doc": "此文件配置 Claude/Dify Agent 可调用的所有 MCP 工具服务器",
+
+  "mcpServers": {
+
+    "dbhub": {
+      "_comment": "PostgreSQL 数据库读写 - 存储绩效记录、奖金数据",
+      "command": "npx",
+      "args": ["-y", "@bytebase/dbhub"],
+      "env": {
+        "DSN": "${POSTGRES_DSN}",
+        "_DSN_example": "postgresql://perf_user:password@localhost:5432/performance_db"
+      },
+      "description": "PostgreSQL 数据库 MCP，用于读写绩效考核数据、历史记录和员工信息",
+      "capabilities": ["read", "write", "schema"]
+    },
+
+    "excel": {
+      "_comment": "Excel 文件读写 - 解析部门业绩数据上报、写入奖金汇总表",
+      "command": "npx",
+      "args": ["-y", "excel-mcp-server"],
+      "env": {
+        "EXCEL_FILES_PATH": "${WORKSPACE_ROOT}/data/excel",
+        "_note": "将部门上报的 Excel 文件放入此目录"
+      },
+      "description": "Excel MCP，读取各部门手动填报的业绩数据，并将奖金分配结果写回汇总表",
+      "capabilities": ["read_xlsx", "write_xlsx", "list_sheets"]
+    },
+
+    "document": {
+      "_comment": "文档生成 MCP - 生成 PDF 格式部门绩效报告",
+      "command": "npx",
+      "args": ["-y", "@anthropic-labs/document-mcp"],
+      "env": {
+        "OUTPUT_DIR": "${WORKSPACE_ROOT}/output/reports",
+        "TEMPLATE_DIR": "${WORKSPACE_ROOT}/templates"
+      },
+      "description": "Document Operations MCP，生成 PDF 格式的部门绩效考核报告和管理层决策报告",
+      "capabilities": ["create_pdf", "create_docx", "render_template"]
+    },
+
+    "filesystem": {
+      "_comment": "文件系统访问 - 读写模板文件和生成的报告",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "${WORKSPACE_ROOT}/templates",
+        "${WORKSPACE_ROOT}/output",
+        "${WORKSPACE_ROOT}/data"
+      ],
+      "description": "文件系统 MCP，访问模板目录、数据文件和输出目录",
+      "capabilities": ["read_file", "write_file", "list_directory"]
+    },
+
+    "wecom": {
+      "_comment": "企业微信 API - 员工查询回复 + 考核结果推送 + 管理层报告",
+      "command": "python",
+      "args": ["${WORKSPACE_ROOT}/api-connectors/wecom_mcp_server.py"],
+      "env": {
+        "WECOM_CORP_ID": "${WECOM_CORP_ID}",
+        "WECOM_APP_SECRET": "${WECOM_APP_SECRET}",
+        "WECOM_AGENT_ID": "${WECOM_AGENT_ID}",
+        "WECOM_WEBHOOK_URL": "${WECOM_WEBHOOK_URL}",
+        "_note": "在企业微信管理后台「应用管理」-「自建应用」中获取以上凭证"
+      },
+      "description": "企业微信 API 封装，实现员工查询回复、考核结果推送、管理层报告分发",
+      "capabilities": [
+        "send_message",
+        "send_file",
+        "send_card",
+        "get_user_info",
+        "send_group_webhook"
+      ]
+    },
+
+    "yonyou": {
+      "_comment": "用友 YonBIP API - 拉取员工档案、职级、薪资基准数据",
+      "command": "python",
+      "args": ["${WORKSPACE_ROOT}/api-connectors/yonyou_mcp_server.py"],
+      "env": {
+        "YONYOU_BASE_URL": "${YONYOU_BASE_URL}",
+        "YONYOU_APP_ID": "${YONYOU_APP_ID}",
+        "YONYOU_APP_SECRET": "${YONYOU_APP_SECRET}",
+        "YONYOU_TENANT_ID": "${YONYOU_TENANT_ID}",
+        "_note": "由 IT 部门提供用友 YonBIP 或 NC 的 API 接入凭证"
+      },
+      "description": "用友 ERP API 连接器，获取员工档案、组织架构、薪资基准信息",
+      "capabilities": [
+        "get_employee_list",
+        "get_employee_detail",
+        "get_salary_base",
+        "get_org_structure"
+      ]
+    },
+
+    "kingdee": {
+      "_comment": "金蝶云星空 API - 拉取员工信息和薪资数据（二选一：用友或金蝶）",
+      "command": "python",
+      "args": ["${WORKSPACE_ROOT}/api-connectors/kingdee_mcp_server.py"],
+      "env": {
+        "KINGDEE_BASE_URL": "${KINGDEE_BASE_URL}",
+        "KINGDEE_ACCOUNT_ID": "${KINGDEE_ACCOUNT_ID}",
+        "KINGDEE_USERNAME": "${KINGDEE_USERNAME}",
+        "KINGDEE_PASSWORD": "${KINGDEE_PASSWORD}",
+        "_note": "由 IT 部门提供金蝶云星空 WebAPI 接入账号"
+      },
+      "description": "金蝶云星空 API 连接器，获取人事档案和薪酬数据",
+      "capabilities": [
+        "get_employee_list",
+        "get_employee_detail",
+        "get_payroll_info"
+      ]
+    }
+  },
+
+  "toolAliases": {
+    "_comment": "为 Agent 提供更直观的工具名称映射",
+    "query_db": "dbhub:query",
+    "write_db": "dbhub:execute",
+    "read_excel": "excel:read_workbook",
+    "write_excel": "excel:write_workbook",
+    "generate_pdf": "document:create_pdf",
+    "render_word": "document:render_template",
+    "send_wecom": "wecom:send_message",
+    "push_report": "wecom:send_file",
+    "get_employees": "yonyou:get_employee_list",
+    "get_salary": "yonyou:get_salary_base"
+  },
+
+  "security": {
+    "_comment": "安全配置 - 所有密钥必须使用环境变量，绝不硬编码",
+    "requireEnvVars": [
+      "POSTGRES_DSN",
+      "WECOM_CORP_ID",
+      "WECOM_APP_SECRET",
+      "WECOM_AGENT_ID"
+    ],
+    "allowedReadPaths": [
+      "${WORKSPACE_ROOT}/templates",
+      "${WORKSPACE_ROOT}/data"
+    ],
+    "allowedWritePaths": [
+      "${WORKSPACE_ROOT}/output",
+      "${WORKSPACE_ROOT}/data/excel"
+    ],
+    "sensitiveFields": [
+      "base_salary_monthly",
+      "bonus_allocated",
+      "salary_base"
+    ],
+    "accessControl": {
+      "_comment": "不同角色可访问的工具范围",
+      "hr_admin": ["dbhub", "excel", "document", "wecom", "yonyou", "kingdee", "filesystem"],
+      "employee": ["wecom", "dbhub:read_own_records"],
+      "manager": ["dbhub:read_dept", "document:read", "wecom"]
+    }
+  },
+
+  "envFile": ".env",
+  "_envTemplate": "请复制 .env.example 为 .env 并填写实际凭证"
+}

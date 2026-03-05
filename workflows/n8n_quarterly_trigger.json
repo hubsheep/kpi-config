@@ -1,0 +1,256 @@
+{
+  "name": "绩效考核 - 季度自动触发流程",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 1 1,4,7,10 *"
+            }
+          ]
+        }
+      },
+      "id": "node_cron_trigger",
+      "name": "季度定时触发",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [240, 300],
+      "notes": "每季度第一个月的1日09:00触发（1月、4月、7月、10月）"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.POSTGRES_REST_URL }}/rpc/get_last_closed_period",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": []
+        }
+      },
+      "id": "node_get_period",
+      "name": "查询上期考核周期",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300],
+      "notes": "从 PostgreSQL 获取刚结束的考核周期信息"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.POSTGRES_REST_URL }}/performance_periods",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Prefer", "value": "return=representation" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "period_name", "value": "={{ $json.year + 'Q' + $json.quarter }}" },
+            { "name": "period_type", "value": "quarterly" },
+            { "name": "year", "value": "={{ $json.year }}" },
+            { "name": "quarter", "value": "={{ $json.quarter }}" },
+            { "name": "start_date", "value": "={{ $json.start_date }}" },
+            { "name": "end_date", "value": "={{ $json.end_date }}" },
+            { "name": "status", "value": "open" }
+          ]
+        }
+      },
+      "id": "node_create_period",
+      "name": "创建考核周期记录",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.YONYOU_BASE_URL }}/api/hrm/employees",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Tenant-Id", "value": "={{ $env.YONYOU_TENANT_ID }}" }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "status", "value": "active" },
+            { "name": "pageSize", "value": "500" }
+          ]
+        }
+      },
+      "id": "node_sync_employees",
+      "name": "同步用友员工数据",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 200],
+      "notes": "从用友 ERP 同步最新员工花名册"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO employees (employee_id, erp_employee_id, name, dept_id, position, job_level, hire_date, is_active)\nSELECT \n  e->>'employeeNo' AS employee_id,\n  e->>'employeeNo' AS erp_employee_id,\n  e->>'employeeName' AS name,\n  e->>'deptId' AS dept_id,\n  e->>'positionName' AS position,\n  e->>'jobLevel' AS job_level,\n  (e->>'hireDate')::date AS hire_date,\n  TRUE AS is_active\nFROM json_array_elements('{{ $json.data.list }}'::json) AS e\nON CONFLICT (erp_employee_id) DO UPDATE SET\n  name = EXCLUDED.name,\n  dept_id = EXCLUDED.dept_id,\n  position = EXCLUDED.position,\n  is_active = EXCLUDED.is_active,\n  updated_at = NOW()"
+      },
+      "id": "node_upsert_employees",
+      "name": "更新员工数据库",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [1120, 200],
+      "credentials": {
+        "postgres": { "id": "pg_cred", "name": "绩效考核 PostgreSQL" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DIFY_BASE_URL }}/v1/workflows/run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.DIFY_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"inputs\": {\n    \"task_type\": \"quarterly_appraisal\",\n    \"period_id\": \"{{ $('创建考核周期记录').item.json.period_id }}\",\n    \"period_name\": \"{{ $('创建考核周期记录').item.json.period_name }}\",\n    \"scope\": \"all_departments\",\n    \"trigger_source\": \"n8n_scheduler\"\n  },\n  \"response_mode\": \"blocking\",\n  \"user\": \"n8n_scheduler\"\n}"
+      },
+      "id": "node_trigger_agent",
+      "name": "触发 Dify 绩效计算 Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1340, 300],
+      "notes": "启动 Dify 上的绩效考核顾问 Agent，开始计算所有部门 KPI 和奖金分配"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond_success",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "succeeded",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node_check_result",
+      "name": "检查 Agent 执行结果",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1560, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.WECOM_WEBHOOK_HR }}",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"msgtype\": \"markdown\",\n  \"markdown\": {\n    \"content\": \"## ✅ 季度绩效计算完成\\n\\n**考核周期：** {{ $('创建考核周期记录').item.json.period_name }}\\n\\n**状态：** Agent 已完成 KPI 计算和奖金分配\\n\\n**下一步：** 请登录 Dify 审核各部门绩效结果，确认后将自动推送通知给员工。\\n\\n[点击前往审核](#)\"\n  }\n}"
+      },
+      "id": "node_notify_hr_success",
+      "name": "通知 HR 审核（成功）",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1780, 220]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.WECOM_WEBHOOK_HR }}",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"msgtype\": \"markdown\",\n  \"markdown\": {\n    \"content\": \"## ❌ 绩效计算失败\\n\\n**考核周期：** {{ $('创建考核周期记录').item.json.period_name }}\\n\\n**错误信息：** {{ $json.data.error || '请查看 n8n 日志' }}\\n\\n请联系系统管理员处理。\"\n  }\n}"
+      },
+      "id": "node_notify_hr_fail",
+      "name": "通知 HR 处理故障",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1780, 400]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": "audit_logs",
+        "columns": "table_name,record_id,action,new_values,performed_by",
+        "values": "performance_periods,{{ $('创建考核周期记录').item.json.period_id }},INSERT,{{ JSON.stringify($('创建考核周期记录').item.json) }},n8n_scheduler"
+      },
+      "id": "node_audit_log",
+      "name": "写入审计日志",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [1780, 300],
+      "credentials": {
+        "postgres": { "id": "pg_cred", "name": "绩效考核 PostgreSQL" }
+      }
+    }
+  ],
+  "connections": {
+    "季度定时触发": {
+      "main": [[ { "node": "查询上期考核周期", "type": "main", "index": 0 } ]]
+    },
+    "查询上期考核周期": {
+      "main": [[ { "node": "创建考核周期记录", "type": "main", "index": 0 } ]]
+    },
+    "创建考核周期记录": {
+      "main": [[
+        { "node": "同步用友员工数据", "type": "main", "index": 0 },
+        { "node": "触发 Dify 绩效计算 Agent", "type": "main", "index": 0 }
+      ]]
+    },
+    "同步用友员工数据": {
+      "main": [[ { "node": "更新员工数据库", "type": "main", "index": 0 } ]]
+    },
+    "触发 Dify 绩效计算 Agent": {
+      "main": [[ { "node": "检查 Agent 执行结果", "type": "main", "index": 0 } ]]
+    },
+    "检查 Agent 执行结果": {
+      "main": [
+        [ { "node": "通知 HR 审核（成功）", "type": "main", "index": 0 } ],
+        [ { "node": "通知 HR 处理故障", "type": "main", "index": 0 } ]
+      ]
+    },
+    "通知 HR 审核（成功）": {
+      "main": [[ { "node": "写入审计日志", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "error_handler_workflow_id",
+    "timezone": "Asia/Shanghai"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "季度绩效考核自动化：定时触发 → 同步员工数据 → 启动 Agent 计算 → 通知 HR 审核"
+  },
+  "envVarsRequired": [
+    "POSTGRES_REST_URL",
+    "YONYOU_BASE_URL",
+    "YONYOU_TENANT_ID",
+    "DIFY_BASE_URL",
+    "DIFY_API_KEY",
+    "WECOM_WEBHOOK_HR"
+  ]
+}

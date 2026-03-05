@@ -1,0 +1,236 @@
+# Dify 绩效考核顾问 Agent 配置
+# 人人账本绩效管理系统
+# 版本：1.0.0
+#
+# 导入方式：Dify 管理界面 → 应用 → 导入 DSL → 上传此文件
+
+app:
+  name: 人人账本-绩效考核顾问
+  description: |
+    基于「人人账本」理念的企业绩效管理 AI 助手。
+    支持 KPI 分数计算、绩效等级判定、奖金包核算、报告生成和企业微信通知推送。
+  icon: 📊
+  icon_background: "#F0F4FF"
+  mode: agent-chat              # agent-chat = 支持工具调用的对话模式
+
+# ------------------------------------------------------------------
+# 模型配置
+# ------------------------------------------------------------------
+model:
+  provider: anthropic
+  name: claude-sonnet-4-6
+  mode: chat
+  completion_params:
+    temperature: 0.2             # 低温度确保计算类任务的一致性
+    max_tokens: 4096
+    top_p: 0.9
+    # 为避免幻觉，计算相关任务温度设为 0.1 以下
+    # 报告生成任务可临时调高至 0.5
+
+# ------------------------------------------------------------------
+# Agent 策略
+# ------------------------------------------------------------------
+agent:
+  strategy: function-calling     # 使用 Function Calling 驱动工具调用
+  max_iterations: 15             # 最多15轮工具调用后强制输出结论
+  prompt:
+    system: !include "../agent/performance_advisor_prompt.md"
+
+# ------------------------------------------------------------------
+# 工具配置（对应 mcp-config/mcp_servers.json）
+# ------------------------------------------------------------------
+tools:
+  - tool_type: mcp
+    mcp_server: dbhub
+    enabled: true
+    description: "PostgreSQL 数据库查询和写入，用于绩效记录的存取"
+    tool_configs:
+      - name: query_performance_records
+        description: "查询指定员工或部门的绩效记录"
+        input_schema:
+          type: object
+          properties:
+            period_name: { type: string, description: "考核周期，如 2024Q3" }
+            dept_id: { type: string, description: "部门 ID，不传则查全公司" }
+            employee_id: { type: string, description: "员工 ID，用于单人查询" }
+          required: []
+      - name: save_performance_result
+        description: "保存绩效计算结果到数据库，需 HR 确认后才可调用"
+        input_schema:
+          type: object
+          properties:
+            period_id: { type: string, description: "考核周期 UUID" }
+            results: { type: array, description: "绩效结果数组" }
+          required: [period_id, results]
+
+  - tool_type: mcp
+    mcp_server: excel
+    enabled: true
+    description: "读取部门业绩 Excel 文件，解析 KPI 原始数据"
+    tool_configs:
+      - name: read_kpi_excel
+        description: "读取指定部门的 KPI 业绩数据 Excel 文件"
+        input_schema:
+          type: object
+          properties:
+            file_path: { type: string, description: "Excel 文件路径（相对于 data/excel 目录）" }
+            sheet_name: { type: string, description: "工作表名，不传则读取第一个" }
+          required: [file_path]
+      - name: write_bonus_summary
+        description: "将奖金分配结果写入 Excel 汇总表"
+        input_schema:
+          type: object
+          properties:
+            period_name: { type: string }
+            data: { type: array }
+          required: [period_name, data]
+
+  - tool_type: mcp
+    mcp_server: document
+    enabled: true
+    description: "生成 PDF 格式的绩效报告"
+    tool_configs:
+      - name: generate_dept_report
+        description: "生成部门绩效考核 PDF 报告"
+        input_schema:
+          type: object
+          properties:
+            period_name: { type: string }
+            dept_name: { type: string }
+            report_data: { type: object }
+          required: [period_name, dept_name, report_data]
+      - name: render_employee_notice
+        description: "批量渲染员工个人绩效通知函 Word 文档"
+        input_schema:
+          type: object
+          properties:
+            template_file: { type: string, default: "employee_notice_template.docx" }
+            employees: { type: array, description: "员工绩效数据列表" }
+          required: [employees]
+
+  - tool_type: mcp
+    mcp_server: wecom
+    enabled: true
+    description: "企业微信消息推送，发送绩效结果通知"
+    tool_configs:
+      - name: notify_employee
+        description: "向指定员工发送绩效结果通知（文本卡片），需 HR 授权后执行"
+        input_schema:
+          type: object
+          properties:
+            user_id: { type: string, description: "企业微信 UserID" }
+            grade: { type: string }
+            kpi_score: { type: number }
+            bonus_amount: { type: number }
+            period_name: { type: string }
+          required: [user_id, grade, kpi_score, period_name]
+      - name: notify_dept_group
+        description: "向部门管理群推送考核汇总（Markdown），需 HR 授权后执行"
+        input_schema:
+          type: object
+          properties:
+            dept_name: { type: string }
+            webhook_key: { type: string }
+            summary_data: { type: object }
+          required: [dept_name, webhook_key, summary_data]
+
+  - tool_type: mcp
+    mcp_server: yonyou
+    enabled: true
+    description: "从用友 ERP 拉取员工档案和薪资基准数据"
+    tool_configs:
+      - name: get_dept_employees
+        description: "获取指定部门所有在职员工及其薪资基准"
+        input_schema:
+          type: object
+          properties:
+            dept_id: { type: string }
+          required: []
+
+# ------------------------------------------------------------------
+# 对话开场设置
+# ------------------------------------------------------------------
+opening_statement: |
+  您好，我是「人人账本」绩效考核顾问 👋
+
+  我可以帮您：
+  📊 **计算绩效** — 输入部门业绩数据，自动算出 KPI 分数和等级分布
+  💰 **核算奖金** — 根据绩效等级和奖金包，精确分配到每位员工
+  📄 **生成报告** — 输出部门考核 PDF 报告 + 员工个人通知函
+  🔔 **推送通知** — 经您确认后，通过企业微信发送结果给员工
+
+  请问您想对**哪个部门**做本次绩效考核？还是有其他需要？
+
+suggested_questions:
+  - "请为销售部做本季度绩效考核"
+  - "查询2024Q3研发部的绩效等级分布"
+  - "帮我核算行政部的奖金包分配，奖金总额50万"
+  - "生成管理层Q3绩效汇总报告"
+
+# ------------------------------------------------------------------
+# 输入变量（供 API/n8n 调用时传入）
+# ------------------------------------------------------------------
+variables:
+  - variable: task_type
+    label: 任务类型
+    type: string
+    required: false
+    default: ""
+    description: "quarterly_appraisal / employee_query / bonus_calc / report_gen"
+  - variable: period_id
+    label: 考核周期 ID
+    type: string
+    required: false
+  - variable: dept_id
+    label: 部门 ID
+    type: string
+    required: false
+  - variable: scope
+    label: 考核范围
+    type: string
+    required: false
+    default: "single_dept"
+
+# ------------------------------------------------------------------
+# 对话记忆配置
+# ------------------------------------------------------------------
+memory:
+  enabled: true
+  window_size: 20               # 保留最近20轮对话上下文
+  type: conversation_summary    # 长对话自动压缩摘要
+
+# ------------------------------------------------------------------
+# 文件上传配置（允许 HR 上传 Excel）
+# ------------------------------------------------------------------
+file_upload:
+  enabled: true
+  allowed_file_types:
+    - xlsx
+    - xls
+    - csv
+  max_file_size_mb: 10
+  upload_limit: 5
+
+# ------------------------------------------------------------------
+# 安全与访问控制
+# ------------------------------------------------------------------
+access:
+  mode: api_key                 # 通过 API Key 控制访问
+  rate_limit:
+    requests_per_minute: 30
+  # 不同角色使用不同 API Key 并通过 user 字段标识
+  # hr_admin: 可使用全部工具
+  # employee: 仅可查询自己的数据（wecom_userid 鉴权）
+  # manager: 可查看部门汇总，不可操作个人薪资
+
+# ------------------------------------------------------------------
+# 日志与监控
+# ------------------------------------------------------------------
+logging:
+  enabled: true
+  log_inputs: true
+  log_outputs: true
+  sensitive_fields_mask:
+    - base_salary_monthly
+    - bonus_allocated
+    - salary_base

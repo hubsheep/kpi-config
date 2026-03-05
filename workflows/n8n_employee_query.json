@@ -1,0 +1,233 @@
+{
+  "name": "绩效查询 - 员工企业微信自助查询流程",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wecom-callback",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node_webhook",
+      "name": "企业微信消息接收",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "wecom_msg_callback",
+      "notes": "企业微信应用回调 URL，在应用管理后台配置为此地址"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 解析企业微信推送的 XML 消息\nconst xml = $input.item.json.body;\n\n// 使用简单正则提取核心字段（生产环境建议用解密库）\nconst extract = (tag) => {\n  const match = xml.match(new RegExp(`<${tag}><!\\\\[CDATA\\\\[(.+?)\\\\]\\\\]></${tag}>`));\n  return match ? match[1] : xml.match(new RegExp(`<${tag}>(.+?)</${tag}>`))?.[1] || '';\n};\n\nconst userId = extract('FromUserName');        // 发消息员工的 UserID\nconst content = extract('Content').trim();     // 消息内容\nconst msgType = extract('MsgType');            // text/event\nconst agentId = extract('AgentID');\n\n// 解析查询意图\nlet queryType = 'unknown';\nlet targetPeriod = null;\n\nif (msgType === 'event') {\n  queryType = 'event_' + extract('Event');\n} else if (content.includes('绩效') || content.includes('考核') || content.includes('KPI')) {\n  queryType = 'performance_query';\n  // 提取周期参数 如 \"Q3\", \"2024Q2\", \"上季度\"\n  const quarterMatch = content.match(/(\\d{4})?[Qq](\\d)/);\n  if (quarterMatch) {\n    const year = quarterMatch[1] || new Date().getFullYear();\n    const quarter = quarterMatch[2];\n    targetPeriod = `${year}Q${quarter}`;\n  } else if (content.includes('上季度') || content.includes('上期')) {\n    queryType = 'last_quarter_query';\n  } else if (content.includes('历史') || content.includes('所有')) {\n    queryType = 'history_query';\n  }\n} else if (content.includes('奖金') || content.includes('薪酬')) {\n  queryType = 'bonus_query';\n} else if (content === '帮助' || content === '?' || content === '？' || content === 'help') {\n  queryType = 'help';\n}\n\nreturn {\n  userId,\n  content,\n  msgType,\n  agentId,\n  queryType,\n  targetPeriod,\n  receivedAt: new Date().toISOString()\n};"
+      },
+      "id": "node_parse_message",
+      "name": "解析微信消息",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true },
+          "conditions": [
+            {
+              "id": "cond_help",
+              "leftValue": "={{ $json.queryType }}",
+              "rightValue": "help",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node_check_help",
+      "name": "是否帮助指令",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true },
+          "conditions": [
+            {
+              "id": "cond_perf",
+              "leftValue": "={{ $json.queryType }}",
+              "rightValue": "unknown",
+              "operator": { "type": "string", "operation": "notEquals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node_check_intent",
+      "name": "判断查询意图",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 380]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n  pr.period_id,\n  pp.period_name,\n  pp.year,\n  pp.quarter,\n  e.name AS employee_name,\n  d.dept_name,\n  e.job_level,\n  pr.kpi_score,\n  pr.grade_code,\n  pr.grade_name,\n  pr.bonus_allocated,\n  pr.proration_ratio,\n  pr.status\nFROM employees e\nJOIN performance_records pr ON e.employee_id = pr.employee_id\nJOIN performance_periods pp ON pr.period_id = pp.period_id\nJOIN departments d ON pr.dept_id = d.dept_id\nWHERE e.wecom_userid = '{{ $('解析微信消息').item.json.userId }}'\n  AND pr.status IN ('confirmed', 'notified')\n  AND (\n    '{{ $('解析微信消息').item.json.targetPeriod }}' = '' \n    OR pp.period_name = '{{ $('解析微信消息').item.json.targetPeriod }}'\n  )\nORDER BY pp.year DESC, pp.quarter DESC\nLIMIT 4"
+      },
+      "id": "node_query_performance",
+      "name": "查询员工绩效记录",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [900, 380],
+      "credentials": {
+        "postgres": { "id": "pg_cred", "name": "绩效考核 PostgreSQL" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const records = $input.all();\nconst userId = $('解析微信消息').item.json.userId;\n\nif (!records || records.length === 0 || !records[0].json.period_name) {\n  return {\n    userId,\n    replyText: [\n      '暂未查询到您的绩效记录。',\n      '',\n      '可能原因：',\n      '• 当期考核结果尚未发布',\n      '• 您的企业微信账号尚未与 HR 系统绑定',\n      '',\n      '如有疑问，请联系 HR 部门。'\n    ].join('\\n')\n  };\n}\n\nconst gradeEmoji = { S: '🏆', A: '⭐', B: '✅', C: '🔔', D: '⚠️' };\n\n// 格式化输出，最多显示最近4期\nconst lines = ['📊 **您的绩效记录**', ''];\nfor (const rec of records) {\n  const r = rec.json;\n  const emoji = gradeEmoji[r.grade_code] || '📋';\n  lines.push(`**${r.period_name}**`);\n  lines.push(`  等级：${emoji} ${r.grade_code}级（${r.grade_name}）`);\n  lines.push(`  KPI分：${parseFloat(r.kpi_score || 0).toFixed(1)}分`);\n  if (r.bonus_allocated) {\n    lines.push(`  奖金：¥${parseFloat(r.bonus_allocated).toLocaleString('zh-CN', {maximumFractionDigits: 0})}`);\n  }\n  if (r.proration_ratio && parseFloat(r.proration_ratio) < 1) {\n    lines.push(`  ⚠️ 本期按 ${(parseFloat(r.proration_ratio) * 100).toFixed(0)}% 在职天数折算`);\n  }\n  lines.push('');\n}\n\nlines.push('如有疑问，回复「帮助」查看更多操作。');\n\nreturn { userId, replyText: lines.join('\\n') };"
+      },
+      "id": "node_format_reply",
+      "name": "格式化查询结果",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 380]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DIFY_BASE_URL }}/v1/chat-messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer {{ $env.DIFY_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"inputs\": {},\n  \"query\": \"{{ $('解析微信消息').item.json.content }}\",\n  \"response_mode\": \"blocking\",\n  \"conversation_id\": \"\",\n  \"user\": \"wecom_{{ $('解析微信消息').item.json.userId }}\",\n  \"files\": []\n}"
+      },
+      "id": "node_call_dify_agent",
+      "name": "调用 Dify Agent（复杂问题）",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 500],
+      "notes": "对于无法直接从 DB 回答的复杂查询，转发给 Dify Agent 处理"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://qyapi.weixin.qq.com/cgi-bin/message/send",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "access_token", "value": "={{ $env.WECOM_ACCESS_TOKEN }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"touser\": \"{{ $json.userId }}\",\n  \"msgtype\": \"text\",\n  \"agentid\": {{ $env.WECOM_AGENT_ID }},\n  \"text\": {\n    \"content\": \"{{ $json.replyText }}\"\n  }\n}"
+      },
+      "id": "node_send_reply",
+      "name": "发送企业微信回复",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1340, 380]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "success",
+        "options": { "responseCode": 200 }
+      },
+      "id": "node_respond_ok",
+      "name": "响应微信服务器",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1560, 300],
+      "notes": "企业微信要求5秒内返回 HTTP 200，否则重试推送"
+    },
+    {
+      "parameters": {
+        "jsCode": "const userId = $('解析微信消息').item.json.userId;\nconst helpText = [\n  '👋 您好！我是绩效查询助手。',\n  '',\n  '**支持的查询方式：**',\n  '• 「查询我的绩效」- 查看最近绩效记录',\n  '• 「查询2024Q3绩效」- 查询指定季度',\n  '• 「查询奖金」- 查看本期奖金金额',\n  '• 「查询历史绩效」- 查看全部历史记录',\n  '',\n  '如有疑问请联系 HR 部门。'\n].join('\\n');\n\nreturn { userId, replyText: helpText };"
+      },
+      "id": "node_help_reply",
+      "name": "生成帮助回复",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": "notification_logs",
+        "columns": "employee_id,notif_type,channel,recipient,message_preview,status,sent_at",
+        "values": "=(SELECT employee_id FROM employees WHERE wecom_userid='{{ $('解析微信消息').item.json.userId }}' LIMIT 1),'self_query','wecom','{{ $('解析微信消息').item.json.userId }}','{{ $('格式化查询结果').item.json.replyText.substring(0,100) }}','sent',NOW()"
+      },
+      "id": "node_log_query",
+      "name": "记录查询日志",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [1340, 500],
+      "credentials": {
+        "postgres": { "id": "pg_cred", "name": "绩效考核 PostgreSQL" }
+      }
+    }
+  ],
+  "connections": {
+    "企业微信消息接收": {
+      "main": [[ { "node": "解析微信消息", "type": "main", "index": 0 } ]]
+    },
+    "解析微信消息": {
+      "main": [[
+        { "node": "是否帮助指令", "type": "main", "index": 0 },
+        { "node": "判断查询意图", "type": "main", "index": 0 },
+        { "node": "响应微信服务器", "type": "main", "index": 0 }
+      ]]
+    },
+    "是否帮助指令": {
+      "main": [
+        [ { "node": "生成帮助回复", "type": "main", "index": 0 } ],
+        []
+      ]
+    },
+    "判断查询意图": {
+      "main": [
+        [ { "node": "查询员工绩效记录", "type": "main", "index": 0 } ],
+        [ { "node": "调用 Dify Agent（复杂问题）", "type": "main", "index": 0 } ]
+      ]
+    },
+    "查询员工绩效记录": {
+      "main": [[ { "node": "格式化查询结果", "type": "main", "index": 0 } ]]
+    },
+    "格式化查询结果": {
+      "main": [[
+        { "node": "发送企业微信回复", "type": "main", "index": 0 },
+        { "node": "记录查询日志", "type": "main", "index": 0 }
+      ]]
+    },
+    "生成帮助回复": {
+      "main": [[ { "node": "发送企业微信回复", "type": "main", "index": 0 } ]]
+    },
+    "调用 Dify Agent（复杂问题）": {
+      "main": [[ { "node": "发送企业微信回复", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Asia/Shanghai",
+    "maxConcurrency": 10
+  },
+  "meta": {
+    "description": "员工通过企业微信发送消息自助查询个人绩效记录，支持指定周期查询和历史记录查询"
+  },
+  "envVarsRequired": [
+    "POSTGRES_DSN",
+    "DIFY_BASE_URL",
+    "DIFY_API_KEY",
+    "WECOM_ACCESS_TOKEN",
+    "WECOM_AGENT_ID"
+  ]
+}

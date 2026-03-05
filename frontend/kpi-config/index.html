@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KPI 规则配置 · 人人账本绩效管理</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --primary:#2563EB;--primary-lt:#EFF6FF;--primary-dk:#1D4ED8;
+  --green:#10B981;--green-lt:#ECFDF5;
+  --amber:#F59E0B;--amber-lt:#FFFBEB;
+  --red:#EF4444;--red-lt:#FEF2F2;
+  --purple:#7C3AED;--purple-lt:#EDE9FE;
+  --g50:#F8FAFC;--g100:#F1F5F9;--g200:#E2E8F0;--g300:#CBD5E1;
+  --g400:#94A3B8;--g500:#64748B;--g700:#334155;--g900:#0F172A;
+  --r:8px;--sh:0 4px 12px rgba(0,0,0,.1);--shl:0 8px 32px rgba(0,0,0,.14)
+}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:var(--g50);color:var(--g900);font-size:14px}
+
+/* topbar */
+.topbar{height:54px;background:#fff;border-bottom:1px solid var(--g200);display:flex;align-items:center;padding:0 24px;position:sticky;top:0;z-index:100;gap:10px}
+.logo{font-size:15px;font-weight:700;color:var(--primary)}
+.topbar-sep{color:var(--g300)}
+.topbar-sub{color:var(--g400);font-size:13px}
+.topbar-r{margin-left:auto;display:flex;align-items:center;gap:8px}
+
+/* layout */
+.layout{display:flex;min-height:calc(100vh - 54px)}
+.sidebar{width:204px;flex-shrink:0;background:#fff;border-right:1px solid var(--g200);padding:12px 0;position:sticky;top:54px;height:calc(100vh - 54px);overflow-y:auto}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 18px;cursor:pointer;transition:.15s;border-left:3px solid transparent;color:var(--g500);user-select:none}
+.nav-item:hover{background:var(--g50);color:var(--g700)}
+.nav-item.on{background:var(--primary-lt);color:var(--primary);border-left-color:var(--primary);font-weight:600}
+.nav-icon{font-size:15px;width:20px;text-align:center}
+.nav-badge{margin-left:auto;background:var(--g200);color:var(--g500);font-size:11px;padding:1px 6px;border-radius:10px;font-weight:600}
+.nav-item.on .nav-badge{background:var(--primary);color:#fff}
+.nav-divider{margin:8px 16px;border-top:1px solid var(--g100);font-size:11px;color:var(--g400);padding-top:8px;padding-left:4px}
+
+.main{flex:1;padding:22px;overflow-x:hidden}
+.ph{margin-bottom:18px}
+.ph-title{font-size:19px;font-weight:700}
+.ph-desc{color:var(--g400);font-size:12px;margin-top:4px}
+
+/* card */
+.card{background:#fff;border-radius:var(--r);border:1px solid var(--g200);margin-bottom:14px}
+.ch{padding:14px 18px;border-bottom:1px solid var(--g100);display:flex;align-items:center;gap:10px}
+.ct{font-weight:600;font-size:13px;flex:1}
+.cb{padding:18px}
+
+/* btn */
+.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 13px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;border:1px solid transparent;transition:.15s;line-height:1;font-family:inherit}
+.bp{background:var(--primary);color:#fff;border-color:var(--primary)}.bp:hover{background:var(--primary-dk)}
+.bo{background:#fff;color:var(--g700);border-color:var(--g300)}.bo:hover{background:var(--g50)}
+.bd{background:var(--red);color:#fff}.bd:hover{background:#DC2626}
+.bg{background:transparent;color:var(--g500);border-color:transparent;padding:4px 8px}.bg:hover{background:var(--g100);color:var(--g700)}
+.btn-xs{padding:2px 8px;font-size:11px;border-radius:4px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* table */
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead th{padding:9px 13px;text-align:left;background:var(--g50);color:var(--g500);font-weight:600;font-size:11px;border-bottom:1px solid var(--g200);white-space:nowrap}
+tbody td{padding:11px 13px;border-bottom:1px solid var(--g100);vertical-align:middle}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--g50)}
+
+/* badge */
+.badge{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;white-space:nowrap}
+.b-blue{background:#DBEAFE;color:#1D4ED8}
+.b-green{background:#D1FAE5;color:#065F46}
+.b-amber{background:#FEF3C7;color:#92400E}
+.b-red{background:#FEE2E2;color:#991B1B}
+.b-gray{background:var(--g100);color:var(--g500)}
+.b-purple{background:#EDE9FE;color:#5B21B6}
+
+/* type badges */
+.type-pos{background:#DCFCE7;color:#15803D}
+.type-neg{background:#FEE2E2;color:#991B1B}
+.type-bool{background:#DBEAFE;color:#1D4ED8}
+.type-subj{background:#EDE9FE;color:#5B21B6}
+
+/* form */
+.fg{display:flex;flex-direction:column;gap:5px;margin-bottom:14px}
+.fl{font-size:12px;font-weight:600;color:var(--g700)}
+.fl .req{color:var(--red);margin-left:2px}
+.fc{border:1px solid var(--g300);border-radius:6px;padding:7px 10px;font-size:13px;font-family:inherit;outline:none;transition:.15s;background:#fff;color:var(--g900);width:100%}
+.fc:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,.1)}
+.fc:disabled{background:var(--g50);color:var(--g400)}
+textarea.fc{resize:vertical;min-height:64px}
+.fh{font-size:11px;color:var(--g400);margin-top:2px}
+.fe{font-size:11px;color:var(--red);margin-top:2px}
+.fr2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.fr3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+
+/* toggle */
+.tog{position:relative;display:inline-block;width:34px;height:18px;cursor:pointer;flex-shrink:0}
+.tog input{opacity:0;width:0;height:0}
+.tsl{position:absolute;inset:0;background:var(--g300);border-radius:18px;transition:.2s}
+.tsl::before{content:"";position:absolute;width:12px;height:12px;background:#fff;border-radius:50%;left:3px;top:3px;transition:.2s}
+.tog input:checked+.tsl{background:var(--green)}
+.tog input:checked+.tsl::before{transform:translateX(16px)}
+
+/* formula box */
+.formula-box{background:var(--g50);border:1px solid var(--g200);border-radius:8px;padding:12px 14px;font-size:12px;font-family:monospace;line-height:1.8;color:var(--g700);margin-bottom:14px}
+.formula-box em{color:var(--primary);font-style:normal;font-weight:600}
+.formula-box .fval{color:var(--green);font-weight:700}
+.formula-box .fwarn{color:var(--red)}
+
+/* rating map editor */
+.rating-row{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px}
+.rating-cell{text-align:center}
+.rating-grade{font-size:14px;font-weight:700;margin-bottom:4px}
+.rating-grade.rs{color:#D97706}.rating-grade.ra{color:#059669}.rating-grade.rb{color:var(--primary)}.rating-grade.rc{color:var(--amber)}.rating-grade.rd{color:var(--red)}
+
+/* score result */
+.score-card{border-radius:10px;padding:16px 20px;text-align:center;margin-bottom:16px}
+.score-big{font-size:42px;font-weight:800;line-height:1}
+.score-label{font-size:12px;margin-top:6px;opacity:.8}
+.grade-chip{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;font-size:18px;font-weight:800;margin-left:12px}
+.grade-S{background:#FEF3C7;color:#D97706}
+.grade-A{background:#D1FAE5;color:#059669}
+.grade-B{background:#DBEAFE;color:var(--primary)}
+.grade-C{background:#FEF3C7;color:#B45309}
+.grade-D{background:#FEE2E2;color:var(--red)}
+
+/* metric score row */
+.msr{display:grid;grid-template-columns:1fr 80px 80px 80px 100px;gap:0;border:1px solid var(--g200);border-radius:8px;margin-bottom:8px;overflow:hidden}
+.msr-cell{padding:10px 14px;border-right:1px solid var(--g100)}
+.msr-cell:last-child{border-right:none}
+
+/* prompt box */
+.prompt-box{background:#0F172A;color:#E2E8F0;border-radius:10px;padding:16px 18px;font-size:12px;font-family:monospace;line-height:1.8;white-space:pre-wrap;word-break:break-all;max-height:320px;overflow-y:auto}
+.prompt-box .pk{color:#93C5FD}
+.prompt-box .pv{color:#86EFAC}
+.prompt-box .pc{color:#FCD34D}
+
+/* modal */
+.mmask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px}
+.modal{background:#fff;border-radius:12px;box-shadow:var(--shl);width:100%;max-width:560px;max-height:92vh;display:flex;flex-direction:column;animation:min .18s ease}
+.modal-lg{max-width:720px}
+@keyframes min{from{opacity:0;transform:scale(.95) translateY(-6px)}to{opacity:1;transform:none}}
+.mh{padding:16px 22px;border-bottom:1px solid var(--g100);display:flex;align-items:center;gap:10px}
+.mt{font-size:15px;font-weight:700;flex:1}
+.mx{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--g400);font-size:16px;transition:.15s}
+.mx:hover{background:var(--g100);color:var(--g700)}
+.mb{padding:18px 22px;overflow-y:auto;flex:1}
+.mf{padding:13px 22px;border-top:1px solid var(--g100);display:flex;justify-content:flex-end;gap:8px}
+
+/* alert */
+.al{display:flex;align-items:flex-start;gap:8px;padding:10px 13px;border-radius:7px;font-size:12px;margin-bottom:13px}
+.al-w{background:var(--amber-lt);border:1px solid #FDE68A;color:#92400E}
+.al-s{background:var(--green-lt);border:1px solid #6EE7B7;color:#065F46}
+.al-e{background:var(--red-lt);border:1px solid #FECACA;color:#991B1B}
+.al-i{background:var(--primary-lt);border:1px solid #BFDBFE;color:#1D4ED8}
+
+/* data entry */
+.de-grid{overflow-x:auto}
+.de-table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px}
+.de-table th{padding:8px 12px;background:var(--g50);font-size:11px;font-weight:600;color:var(--g500);border:1px solid var(--g200);position:sticky;top:0}
+.de-table td{padding:8px 10px;border:1px solid var(--g200);vertical-align:middle}
+.de-table td:first-child{font-weight:600;background:var(--g50);position:sticky;left:0}
+.de-input{border:1px solid var(--g300);border-radius:4px;padding:4px 8px;font-size:12px;width:88px;text-align:right;font-family:inherit;outline:none}
+.de-input:focus{border-color:var(--primary)}
+.de-select{border:1px solid var(--g300);border-radius:4px;padding:4px 6px;font-size:12px;font-family:inherit;outline:none;cursor:pointer}
+.de-check{width:16px;height:16px;cursor:pointer}
+
+/* weight bar */
+.wbar-wrap{display:flex;gap:2px;height:22px;border-radius:5px;overflow:hidden;margin-bottom:6px}
+.wbar-seg{display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;transition:flex .3s;min-width:0;overflow:hidden;white-space:nowrap}
+
+/* empty */
+.empty{text-align:center;padding:36px 0;color:var(--g400)}
+.empty-i{font-size:36px;margin-bottom:10px}
+
+/* toolbar */
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.si{padding:6px 10px 6px 30px;border:1px solid var(--g300);border-radius:6px;font-size:12px;outline:none;width:200px;transition:.15s}
+.si:focus{border-color:var(--primary)}
+.sw{position:relative}
+.sw .sicon{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--g400);pointer-events:none;font-size:12px}
+
+/* toast */
+.toast-wrap{position:fixed;bottom:22px;right:22px;z-index:9999;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{padding:11px 16px;border-radius:8px;box-shadow:var(--shl);font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;animation:min .18s ease;pointer-events:auto}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- 顶栏 -->
+<div class="topbar">
+  <span class="logo">📊 人人账本</span>
+  <span class="topbar-sep">|</span>
+  <span class="topbar-sub">KPI 规则配置中心</span>
+  <div class="topbar-r">
+    <span style="font-size:11px;color:var(--g400)">当前方案：</span>
+    <select class="fc" style="width:160px;padding:5px 8px;font-size:12px" v-model="activePeriodId">
+      <option v-for="p in periods" :key="p.id" :value="p.id">{{ p.name }}</option>
+    </select>
+    <button class="btn bo" @click="exportJSON">⬇ 导出 JSON</button>
+  </div>
+</div>
+
+<!-- 布局 -->
+<div class="layout">
+  <!-- 侧边栏 -->
+  <nav class="sidebar">
+    <div class="nav-divider">规则定义</div>
+    <div v-for="n in nav" :key="n.key" class="nav-item" :class="{on:page===n.key}" @click="page=n.key">
+      <span class="nav-icon">{{ n.icon }}</span>
+      <span style="font-size:13px">{{ n.label }}</span>
+      <span class="nav-badge">{{ n.badge() }}</span>
+    </div>
+  </nav>
+
+  <main class="main">
+
+  <!-- ═══════════════════════════════════════
+       PAGE 1：指标库
+  ═══════════════════════════════════════ -->
+  <div v-show="page==='metrics'">
+    <div class="ph">
+      <div class="ph-title">KPI 指标库</div>
+      <div class="ph-desc">将业务 KPI 结构化为四种标准计算模型，Python 计算引擎据此自动选择公式</div>
+    </div>
+
+    <!-- 四种类型说明 -->
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px">
+      <div v-for="t in typeList" :key="t.key"
+           style="border-radius:8px;padding:12px 14px;border:1px solid"
+           :style="{background:t.bg,borderColor:t.border}">
+        <div style="font-size:18px;margin-bottom:4px">{{ t.icon }}</div>
+        <div style="font-weight:700;font-size:13px" :style="{color:t.color}">{{ t.label }}</div>
+        <div style="font-size:11px;color:var(--g500);margin-top:3px">{{ t.desc }}</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch">
+        <span class="ct">指标列表（{{ metrics.length }} 项）</span>
+        <div class="toolbar">
+          <div class="sw"><span class="sicon">🔍</span><input class="si" v-model="mSearch" placeholder="搜索指标..."></div>
+          <select class="fc" style="width:120px;padding:6px 8px;font-size:12px" v-model="mFilter">
+            <option value="">全部类型</option>
+            <option v-for="t in typeList" :key="t.key" :value="t.key">{{ t.label }}</option>
+          </select>
+          <button class="btn bp" @click="openMModal()">+ 新增指标</button>
+        </div>
+      </div>
+      <div class="tw">
+        <table>
+          <thead>
+            <tr>
+              <th>指标编码</th><th>指标名称</th><th>计算类型</th>
+              <th>权重单位</th><th>计分规则摘要</th><th>状态</th><th style="width:100px">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="filteredMetrics.length===0"><td colspan="7"><div class="empty"><div class="empty-i">📋</div>暂无指标，点击「新增指标」创建</div></td></tr>
+            <tr v-for="m in filteredMetrics" :key="m.id">
+              <td><code style="font-size:11px;background:var(--g100);padding:2px 6px;border-radius:4px">{{ m.code }}</code></td>
+              <td><div style="font-weight:600">{{ m.name }}</div><div style="font-size:11px;color:var(--g400);margin-top:2px">{{ m.desc }}</div></td>
+              <td><span class="badge" :class="typeConf[m.type].badgeCls">{{ typeConf[m.type].icon }} {{ typeConf[m.type].label }}</span></td>
+              <td style="color:var(--g500)">{{ m.unit || '—' }}</td>
+              <td style="font-size:11px;color:var(--g500);max-width:200px">{{ scoringSummary(m) }}</td>
+              <td><label class="tog"><input type="checkbox" :checked="m.active" @change="m.active=!m.active"><span class="tsl"></span></label></td>
+              <td>
+                <button class="btn bg btn-xs" @click="openMModal(m)">✏️</button>
+                <button class="btn bg btn-xs" style="color:var(--red)" @click="delMetric(m)">🗑</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ═══════════════════════════════════════
+       PAGE 2：考核方案
+  ═══════════════════════════════════════ -->
+  <div v-show="page==='schemes'">
+    <div class="ph">
+      <div class="ph-title">考核方案配置</div>
+      <div class="ph-desc">为每个部门配置指标组合与权重（合计须 = 100%），同一指标可在多个方案中复用</div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:240px 1fr;gap:14px">
+      <!-- 方案列表 -->
+      <div class="card">
+        <div class="ch"><span class="ct">方案列表</span><button class="btn bp" style="padding:4px 10px;font-size:11px" @click="openSchModal()">+</button></div>
+        <div style="padding:8px">
+          <div v-for="s in schemes" :key="s.id"
+               @click="selScheme=s.id"
+               style="padding:10px 12px;border-radius:7px;cursor:pointer;margin-bottom:4px;border:1px solid transparent;transition:.15s"
+               :style="selScheme===s.id?'background:var(--primary-lt);border-color:var(--primary)':'background:var(--g50)'">
+            <div style="font-weight:600;font-size:13px">{{ s.name }}</div>
+            <div style="font-size:11px;color:var(--g400);margin-top:2px">{{ s.deptName || '全公司' }} · {{ s.items.length }} 项</div>
+            <div style="margin-top:6px">
+              <div style="height:5px;background:var(--g200);border-radius:3px;overflow:hidden">
+                <div style="height:100%;border-radius:3px;transition:.3s"
+                     :style="{width:schTotalW(s)+'%', background: Math.abs(schTotalW(s)-100)<.01?'var(--green)':'var(--red)'}"></div>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:10px;margin-top:2px">
+                <span style="color:var(--g400)">权重合计</span>
+                <span :style="{color:Math.abs(schTotalW(s)-100)<.01?'var(--green)':'var(--red)',fontWeight:700}">{{ schTotalW(s).toFixed(1) }}%</span>
+              </div>
+            </div>
+          </div>
+          <div v-if="schemes.length===0" class="empty" style="padding:20px 0"><div class="empty-i" style="font-size:24px">📑</div><div style="font-size:12px">暂无方案</div></div>
+        </div>
+      </div>
+
+      <!-- 方案详情 -->
+      <div>
+        <div v-if="!curScheme" class="card"><div class="cb"><div class="empty"><div class="empty-i">👈</div>选择左侧方案</div></div></div>
+        <div v-else class="card">
+          <div class="ch">
+            <span class="ct">{{ curScheme.name }}</span>
+            <span class="badge b-gray">{{ curScheme.deptName || '全公司通用' }}</span>
+            <div style="margin-left:auto;display:flex;gap:8px">
+              <button class="btn bo" @click="openSchModal(curScheme)">编辑信息</button>
+              <button class="btn bp" @click="openAddToScheme">+ 添加指标</button>
+            </div>
+          </div>
+          <div class="cb">
+            <div :class="Math.abs(schTotalW(curScheme)-100)<.01?'al al-s':'al al-w'">
+              {{ Math.abs(schTotalW(curScheme)-100)<.01?'✅ 权重合计 100%，配置合规':'⚠️ 当前权重合计 '+schTotalW(curScheme).toFixed(1)+'%，请调整至 100%' }}
+            </div>
+
+            <!-- 权重可视化 -->
+            <div class="wbar-wrap">
+              <div v-for="(item,i) in curScheme.items" :key="item.mid"
+                   class="wbar-seg" :style="{flex:item.weight, background:COLORS[i%COLORS.length]}"
+                   :title="getMetric(item.mid)?.name + ' ' + item.weight + '%'">
+                {{ item.weight>=10? (getMetric(item.mid)?.name.slice(0,4)):'' }}
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+              <div v-for="(item,i) in curScheme.items" :key="item.mid" style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--g500)">
+                <span style="width:9px;height:9px;border-radius:2px;display:inline-block" :style="{background:COLORS[i%COLORS.length]}"></span>
+                {{ getMetric(item.mid)?.name }} {{ item.weight }}%
+              </div>
+            </div>
+
+            <!-- 指标行 -->
+            <div v-for="(item,idx) in curScheme.items" :key="item.mid"
+                 style="display:grid;grid-template-columns:1fr 100px 120px 120px 32px;gap:10px;align-items:center;padding:10px 14px;border:1px solid var(--g200);border-radius:8px;margin-bottom:8px">
+              <div>
+                <div style="font-weight:600;font-size:13px">{{ getMetric(item.mid)?.name }}</div>
+                <div style="margin-top:3px;display:flex;gap:6px;align-items:center">
+                  <span class="badge" :class="typeConf[getMetric(item.mid)?.type]?.badgeCls" style="font-size:10px;padding:1px 5px">
+                    {{ typeConf[getMetric(item.mid)?.type]?.icon }} {{ typeConf[getMetric(item.mid)?.type]?.label }}
+                  </span>
+                  <span style="font-size:11px;color:var(--g400)">单位：{{ getMetric(item.mid)?.unit||'分' }}</span>
+                </div>
+              </div>
+              <div>
+                <div style="font-size:10px;color:var(--g400);margin-bottom:3px">权重(%)</div>
+                <input type="number" class="fc" min="0" max="100" step="1" v-model.number="item.weight" style="text-align:right;padding:5px 8px">
+              </div>
+              <div v-if="getMetric(item.mid)?.type!=='subjective_rating' && getMetric(item.mid)?.type!=='boolean_milestone'">
+                <div style="font-size:10px;color:var(--g400);margin-bottom:3px">部门目标值</div>
+                <input type="number" class="fc" v-model.number="item.target" style="text-align:right;padding:5px 8px">
+              </div>
+              <div v-else style="padding:5px 0">
+                <div style="font-size:10px;color:var(--g400);margin-bottom:3px">目标值</div>
+                <span style="font-size:12px;color:var(--g400)">{{ getMetric(item.mid)?.type==='boolean_milestone'?'完成/未完成':'S/A/B/C/D' }}</span>
+              </div>
+              <div>
+                <div style="font-size:10px;color:var(--g400);margin-bottom:3px">加速封顶</div>
+                <span style="font-size:12px;color:var(--g500)">{{ getMetric(item.mid)?.rule?.cap_ratio!=null?(getMetric(item.mid).rule.cap_ratio*100)+'分':'—' }}</span>
+              </div>
+              <button class="btn bg" style="color:var(--red);padding:4px" @click="curScheme.items.splice(idx,1)">✕</button>
+            </div>
+
+            <div v-if="curScheme.items.length===0" class="empty">
+              <div class="empty-i">📊</div>点击「添加指标」从指标库选择
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+              <button class="btn bd btn-xs" @click="delScheme(curScheme)">删除方案</button>
+              <button class="btn bp" @click="showToast('方案已保存 ✅')" :disabled="Math.abs(schTotalW(curScheme)-100)>=.01">💾 保存方案</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ═══════════════════════════════════════
+       PAGE 3：数据录入
+  ═══════════════════════════════════════ -->
+  <div v-show="page==='entry'">
+    <div class="ph">
+      <div class="ph-title">KPI 数据录入</div>
+      <div class="ph-desc">按员工录入各指标实际完成值；定量型填数字，评级型选 S/A/B/C/D，里程碑型勾选完成状态</div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap">
+      <select class="fc" style="width:160px;padding:7px 10px" v-model="entryDept">
+        <option value="">全部部门</option>
+        <option v-for="d in depts" :key="d.id" :value="d.id">{{ d.name }}</option>
+      </select>
+      <button class="btn bo" @click="showToast('已模拟从 ERP 同步员工数据')">🔄 同步 ERP 员工数据</button>
+      <button class="btn bo" @click="importExcelSimulate">📂 导入 Excel</button>
+      <button class="btn bp" style="margin-left:auto" @click="showToast('数据已保存到数据库 ✅')">💾 保存数据</button>
+    </div>
+
+    <div v-for="dept in entryDeptList" :key="dept.id" class="card" style="margin-bottom:14px">
+      <div class="ch">
+        <span class="ct">{{ dept.name }}</span>
+        <span class="badge b-gray">{{ entryScheme(dept.id)?.name || '无考核方案' }}</span>
+        <span class="badge b-gray" style="margin-left:4px">{{ deptEmployees(dept.id).length }} 人</span>
+      </div>
+      <div v-if="!entryScheme(dept.id)" class="cb">
+        <div class="al al-w">⚠️ 该部门尚未配置考核方案，请先在「考核方案」页面完成配置</div>
+      </div>
+      <div v-else class="de-grid">
+        <table class="de-table">
+          <thead>
+            <tr>
+              <th style="min-width:100px">员工</th>
+              <th v-for="item in entryScheme(dept.id).items" :key="item.mid" style="min-width:110px">
+                <div>{{ getMetric(item.mid)?.name }}</div>
+                <div style="font-weight:400;opacity:.7">
+                  <span class="badge" :class="typeConf[getMetric(item.mid)?.type]?.badgeCls" style="font-size:9px;padding:1px 4px">{{ typeConf[getMetric(item.mid)?.type]?.icon }} {{ typeConf[getMetric(item.mid)?.type]?.label }}</span>
+                  {{ item.weight }}%
+                </div>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="emp in deptEmployees(dept.id)" :key="emp.id">
+              <td>
+                <div style="font-weight:600">{{ emp.name }}</div>
+                <div style="font-size:10px;color:var(--g400)">{{ emp.id }} · {{ emp.level }}</div>
+              </td>
+              <td v-for="item in entryScheme(dept.id).items" :key="item.mid" style="text-align:center">
+                <!-- 主观评级 -->
+                <select v-if="getMetric(item.mid)?.type==='subjective_rating'"
+                        class="de-select"
+                        v-model="actuals[emp.id][getMetric(item.mid).code]">
+                  <option value="">—选择—</option>
+                  <option v-for="(v,k) in getMetric(item.mid).rule.rating_map" :key="k" :value="k">{{ k }}（{{ v }}分）</option>
+                </select>
+                <!-- 里程碑 -->
+                <input v-else-if="getMetric(item.mid)?.type==='boolean_milestone'"
+                       type="checkbox" class="de-check"
+                       :checked="actuals[emp.id][getMetric(item.mid).code]===true"
+                       @change="actuals[emp.id][getMetric(item.mid).code]=$event.target.checked">
+                <!-- 定量 -->
+                <input v-else type="number" class="de-input"
+                       :placeholder="'目标:'+item.target"
+                       v-model.number="actuals[emp.id][getMetric(item.mid).code]">
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ═══════════════════════════════════════
+       PAGE 4：计算预览
+  ═══════════════════════════════════════ -->
+  <div v-show="page==='calc'">
+    <div class="ph">
+      <div class="ph-title">计算预览 · AI Prompt 生成</div>
+      <div class="ph-desc">代码负责计算，AI 负责评价——Python 引擎精确计算分数，大模型据此生成面谈评语</div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-bottom:16px;align-items:center">
+      <select class="fc" style="width:160px;padding:7px 10px" v-model="calcDept">
+        <option value="">选择部门</option>
+        <option v-for="d in depts" :key="d.id" :value="d.id">{{ d.name }}</option>
+      </select>
+      <select class="fc" style="width:160px;padding:7px 10px" v-model="calcEmp">
+        <option value="">选择员工</option>
+        <option v-for="e in calcEmpList" :key="e.id" :value="e.id">{{ e.name }} ({{ e.id }})</option>
+      </select>
+    </div>
+
+    <div v-if="!calcEmp" class="card"><div class="cb"><div class="empty"><div class="empty-i">🔢</div>请选择员工查看计算结果</div></div></div>
+
+    <div v-else>
+      <!-- 得分卡 -->
+      <div style="display:grid;grid-template-columns:220px 1fr;gap:14px;margin-bottom:14px">
+        <div class="card" style="margin:0">
+          <div class="cb" style="text-align:center;padding:24px">
+            <div style="font-size:13px;color:var(--g400);margin-bottom:8px">综合 KPI 得分</div>
+            <div style="display:flex;align-items:center;justify-content:center;gap:12px">
+              <div class="score-big" :style="{color:calcResult.grade==='S'?'#D97706':calcResult.grade==='A'?'#059669':calcResult.grade==='B'?'var(--primary)':calcResult.grade==='C'?'#B45309':'var(--red)'}">
+                {{ calcResult.total.toFixed(1) }}
+              </div>
+              <div :class="'grade-chip grade-'+calcResult.grade" style="font-size:22px;width:52px;height:52px">{{ calcResult.grade }}</div>
+            </div>
+            <div style="font-size:12px;color:var(--g400);margin-top:10px">{{ gradeNameOf(calcResult.grade) }}</div>
+            <div style="font-size:12px;color:var(--g500);margin-top:6px">奖金系数 × {{ bonusOf(calcResult.grade) }}</div>
+          </div>
+        </div>
+        <div class="card" style="margin:0">
+          <div class="ch"><span class="ct">分项计算明细</span><span style="font-size:12px;color:var(--g400)">目标 100 分</span></div>
+          <div class="cb" style="padding:10px 14px">
+            <div v-for="row in calcResult.rows" :key="row.mid"
+                 style="display:grid;grid-template-columns:1fr 68px 68px 68px 110px;align-items:center;padding:8px 10px;border-radius:7px;margin-bottom:6px;gap:0"
+                 :style="{background:row.score===null?'var(--g50)':row.score<=0?'var(--red-lt)':row.score>=90?'var(--green-lt)':'var(--primary-lt)'}">
+              <div>
+                <span class="badge" :class="typeConf[row.type].badgeCls" style="font-size:10px;padding:1px 4px;margin-right:5px">{{ typeConf[row.type].icon }}</span>
+                <span style="font-weight:600;font-size:12px">{{ row.name }}</span>
+                <span style="font-size:11px;color:var(--g400);margin-left:6px">· {{ row.note }}</span>
+              </div>
+              <div style="text-align:right">
+                <div style="font-size:10px;color:var(--g400)">原始分</div>
+                <div style="font-weight:700">{{ row.score!=null?row.score.toFixed(1):'—' }}</div>
+              </div>
+              <div style="text-align:right">
+                <div style="font-size:10px;color:var(--g400)">权重</div>
+                <div style="font-weight:700">{{ row.weight }}%</div>
+              </div>
+              <div style="text-align:right">
+                <div style="font-size:10px;color:var(--g400)">加权分</div>
+                <div style="font-weight:700;color:var(--primary)">{{ row.score!=null?(row.score*row.weight/100).toFixed(2):'—' }}</div>
+              </div>
+              <div style="padding-left:8px">
+                <div style="font-size:10px;color:var(--g400);margin-bottom:2px">进度</div>
+                <div style="height:5px;background:rgba(0,0,0,.1);border-radius:3px;overflow:hidden">
+                  <div style="height:100%;border-radius:3px;background:currentColor;transition:.3s"
+                       :style="{width:Math.min(row.score||0,120)/120*100+'%'}"></div>
+                </div>
+              </div>
+            </div>
+            <div v-if="calcResult.rows.some(r=>r.score===null)" class="al al-w" style="margin-top:8px;margin-bottom:0">
+              ⚠️ 部分指标数据未录入，以上合计分仅供参考
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI Prompt -->
+      <div class="card">
+        <div class="ch">
+          <span class="ct">🤖 发给大模型的 Prompt（自动生成）</span>
+          <span style="font-size:11px;color:var(--g400)">「代码负责计算，AI 负责评价」——分数已锁定，AI 只写评语</span>
+          <div style="margin-left:auto;display:flex;gap:8px">
+            <button class="btn bo" @click="copyPrompt">📋 复制</button>
+            <button class="btn bo" @click="exportEmpJSON">⬇ 导出 JSON</button>
+          </div>
+        </div>
+        <div class="cb">
+          <pre class="prompt-box">{{ generatedPrompt }}</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ═══════════════════════════════════════
+       PAGE 5：等级规则
+  ═══════════════════════════════════════ -->
+  <div v-show="page==='grades'">
+    <div class="ph"><div class="ph-title">绩效等级规则</div><div class="ph-desc">配置分数区间、奖金系数与强制分布比例</div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <div class="card" style="margin:0">
+        <div class="ch"><span class="ct">等级定义</span><button class="btn bo" style="font-size:11px;padding:4px 10px" @click="resetGrades">↺ 默认</button></div>
+        <div class="cb" style="padding:14px">
+          <div v-if="gradeErr" class="al al-e">⚠️ {{ gradeErr }}</div>
+          <table>
+            <thead><tr><th>等级</th><th>名称</th><th>分数下限</th><th>分数上限</th><th>奖金系数</th></tr></thead>
+            <tbody>
+              <tr v-for="g in grades" :key="g.code">
+                <td><span :class="'grade-'+g.code" style="padding:3px 10px;border-radius:5px">{{ g.code }}</span></td>
+                <td><input class="fc" v-model="g.name" style="width:80px;padding:4px 8px;font-size:12px"></td>
+                <td><input type="number" class="fc" v-model.number="g.min" @change="validateGrades" style="width:70px;text-align:right;padding:4px 8px" :disabled="g.code==='D'"></td>
+                <td><input type="number" class="fc" v-model.number="g.max" @change="validateGrades" style="width:70px;text-align:right;padding:4px 8px" :disabled="g.code==='S'"></td>
+                <td>
+                  <div style="display:flex;align-items:center;gap:4px">
+                    <input type="number" class="fc" v-model.number="g.mult" step="0.1" min="0" style="width:62px;text-align:right;padding:4px 8px">
+                    <span style="color:var(--g400);font-size:12px">×</span>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div style="margin-top:14px;padding:10px;background:var(--g50);border-radius:7px">
+            <div style="font-size:11px;font-weight:600;color:var(--g400);margin-bottom:6px">分数区间预览</div>
+            <div style="display:flex;gap:2px;height:22px;border-radius:5px;overflow:hidden">
+              <div v-for="g in grades" :key="g.code" :style="{flex:g.max-g.min,display:'flex',alignItems:'center',justifyContent:'center',fontSize:'11px',fontWeight:700,color:'#fff',background:gradeColor[g.code]}">{{ g.code }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin:0">
+        <div class="ch"><span class="ct">强制分布</span></div>
+        <div class="cb" style="padding:14px">
+          <div v-if="distErr" class="al al-e">⚠️ {{ distErr }}</div>
+          <table>
+            <thead><tr><th>等级</th><th>最小占比(%)</th><th>最大占比(%)</th></tr></thead>
+            <tbody>
+              <tr v-for="g in grades" :key="g.code">
+                <td><span :class="'grade-'+g.code" style="padding:2px 8px;border-radius:4px">{{ g.code }}</span></td>
+                <td><input type="number" class="fc" v-model.number="g.distMin" min="0" max="100" @change="validateDist" style="width:72px;text-align:right;padding:4px 8px"></td>
+                <td><input type="number" class="fc" v-model.number="g.distMax" min="0" max="100" @change="validateDist" style="width:72px;text-align:right;padding:4px 8px"></td>
+              </tr>
+            </tbody>
+          </table>
+          <div style="margin-top:14px;display:flex;gap:2px;height:26px;border-radius:6px;overflow:hidden">
+            <div v-for="g in grades" :key="g.code"
+                 :style="{flex:g.distMax,display:'flex',alignItems:'center',justifyContent:'center',fontSize:'10px',fontWeight:700,color:'#fff',background:gradeColor[g.code]}">
+              {{ g.code }}≤{{ g.distMax }}%
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px">
+            <div v-for="g in grades" :key="g.code" style="text-align:center;padding:8px;border-radius:7px;border:1px solid var(--g200)">
+              <div style="font-size:17px;font-weight:800" :style="{color:gradeColor[g.code]}">{{ g.code }}</div>
+              <div style="font-size:10px;color:var(--g400);margin-top:2px">{{ g.distMin }}–{{ g.distMax }}%</div>
+              <div style="font-size:13px;font-weight:700;color:var(--g700);margin-top:3px">×{{ g.mult }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
+      <button class="btn bp" @click="showToast('等级规则已保存 ✅')" :disabled="!!gradeErr||!!distErr">💾 保存等级规则</button>
+    </div>
+  </div>
+
+
+  </main>
+</div><!-- layout -->
+
+<!-- ═══ 指标新增/编辑 Modal ═══ -->
+<div class="mmask" v-if="mm.show" @click.self="mm.show=false">
+  <div class="modal">
+    <div class="mh"><span class="mt">{{ mm.isEdit?'编辑':'新增' }} KPI 指标</span><span class="mx" @click="mm.show=false">✕</span></div>
+    <div class="mb">
+      <div class="fr2">
+        <div class="fg"><label class="fl">指标编码 <span class="req">*</span></label>
+          <input class="fc" v-model="mm.f.code" placeholder="如 kpi_sales_revenue" :disabled="mm.isEdit">
+          <span class="fh">全小写+下划线，创建后不可修改</span></div>
+        <div class="fg"><label class="fl">指标名称 <span class="req">*</span></label>
+          <input class="fc" v-model="mm.f.name" placeholder="如 季度销售额"></div>
+      </div>
+      <div class="fr2" style="margin-bottom:14px">
+        <div class="fg"><label class="fl">计算类型 <span class="req">*</span></label>
+          <select class="fc" v-model="mm.f.type">
+            <option v-for="t in typeList" :key="t.key" :value="t.key">{{ t.icon }} {{ t.label }}</option>
+          </select></div>
+        <div class="fg"><label class="fl">计量单位</label>
+          <input class="fc" v-model="mm.f.unit" placeholder="如 元、%、次、等级"></div>
+      </div>
+      <div class="fg"><label class="fl">指标描述</label>
+        <textarea class="fc" v-model="mm.f.desc" placeholder="说明该指标的业务含义和数据来源"></textarea></div>
+
+      <!-- 动态计分规则 -->
+      <div style="margin-top:4px">
+        <div style="font-size:12px;font-weight:600;color:var(--g700);margin-bottom:10px;display:flex;align-items:center;gap:8px">
+          <span class="badge" :class="typeConf[mm.f.type]?.badgeCls">{{ typeConf[mm.f.type]?.icon }} 计分规则配置</span>
+        </div>
+
+        <!-- 公式预览框 -->
+        <div class="formula-box" v-html="formulaPreview(mm.f)"></div>
+
+        <!-- 正向定量 -->
+        <div v-if="mm.f.type==='positive_linear'" class="fr3">
+          <div class="fg"><label class="fl">起步线（完成率）</label>
+            <div style="display:flex;align-items:center;gap:4px">
+              <input type="number" class="fc" v-model.number="mm.f.rule.threshold_ratio" step="0.05" min="0" max="1">
+              <span style="color:var(--g400);font-size:12px;white-space:nowrap">× 100%</span>
+            </div>
+            <span class="fh">低于此完成率得 0 分</span></div>
+          <div class="fg"><label class="fl">封顶线（完成率）</label>
+            <div style="display:flex;align-items:center;gap:4px">
+              <input type="number" class="fc" v-model.number="mm.f.rule.cap_ratio" step="0.05" min="1">
+              <span style="color:var(--g400);font-size:12px;white-space:nowrap">× 100%</span>
+            </div>
+            <span class="fh">超过此比例不再加分</span></div>
+          <div class="fg"><label class="fl">超额加速系数</label>
+            <input type="number" class="fc" v-model.number="mm.f.rule.accelerator" step="0.1" min="0">
+            <span class="fh">超100%部分得分倍率</span></div>
+        </div>
+
+        <!-- 逆向扣分 -->
+        <div v-if="mm.f.type==='negative_deduction'" class="fr3">
+          <div class="fg"><label class="fl">基础分（满分）</label>
+            <input type="number" class="fc" v-model.number="mm.f.rule.base_score" min="0">
+            <span class="fh">该指标最高得分</span></div>
+          <div class="fg"><label class="fl">单次扣分额</label>
+            <input type="number" class="fc" v-model.number="mm.f.rule.deduction_per_unit" min="0">
+            <span class="fh">每发生一次扣除的分数</span></div>
+          <div class="fg"><label class="fl">保底分</label>
+            <input type="number" class="fc" v-model.number="mm.f.rule.floor_score" min="0">
+            <span class="fh">最低扣到此分，不为负</span></div>
+        </div>
+
+        <!-- 里程碑 -->
+        <div v-if="mm.f.type==='boolean_milestone'" class="fr2">
+          <div class="fg"><label class="fl">完成得分</label>
+            <input type="number" class="fc" v-model.number="mm.f.rule.full_score" min="0">
+            <span class="fh">完成则得此分，未完成得 0</span></div>
+          <div class="fg"><label class="fl">完成标准（文字说明）</label>
+            <input class="fc" v-model="mm.f.rule.pass_criteria" placeholder="如：系统在计划日期前完成验收"></div>
+        </div>
+
+        <!-- 主观评价 -->
+        <div v-if="mm.f.type==='subjective_rating'">
+          <div style="font-size:12px;color:var(--g500);margin-bottom:8px">设置各等级对应的得分（行为锚定等级 BARS）：</div>
+          <div class="rating-row">
+            <div v-for="grade in ['S','A','B','C','D']" :key="grade" class="rating-cell">
+              <div :class="'rating-grade r'+grade.toLowerCase()">{{ grade }}</div>
+              <input type="number" class="fc" :value="mm.f.rule.rating_map[grade]"
+                     @input="mm.f.rule.rating_map[grade]=+$event.target.value"
+                     min="0" max="100" style="text-align:center;padding:4px 6px">
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+    <div class="mf">
+      <button class="btn bo" @click="mm.show=false">取消</button>
+      <button class="btn bp" @click="saveMetric">{{ mm.isEdit?'保存修改':'创建指标' }}</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ 方案新增/编辑 Modal ═══ -->
+<div class="mmask" v-if="sm.show" @click.self="sm.show=false">
+  <div class="modal">
+    <div class="mh"><span class="mt">{{ sm.isEdit?'编辑':'新建' }}考核方案</span><span class="mx" @click="sm.show=false">✕</span></div>
+    <div class="mb">
+      <div class="fg"><label class="fl">方案名称 <span class="req">*</span></label><input class="fc" v-model="sm.f.name" placeholder="如 销售部Q1考核方案"></div>
+      <div class="fr2">
+        <div class="fg"><label class="fl">适用部门</label>
+          <select class="fc" v-model="sm.f.deptId">
+            <option value="">全公司通用</option>
+            <option v-for="d in depts" :key="d.id" :value="d.id">{{ d.name }}</option>
+          </select></div>
+        <div class="fg"><label class="fl">适用岗位（正则，可选）</label>
+          <input class="fc" v-model="sm.f.posPattern" placeholder="留空表示适用全部岗位"></div>
+      </div>
+    </div>
+    <div class="mf">
+      <button class="btn bo" @click="sm.show=false">取消</button>
+      <button class="btn bp" @click="saveScheme">{{ sm.isEdit?'保存':'创建' }}</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ 添加指标到方案 Modal ═══ -->
+<div class="mmask" v-if="asm.show" @click.self="asm.show=false">
+  <div class="modal modal-lg">
+    <div class="mh"><span class="mt">添加指标到方案</span><span class="mx" @click="asm.show=false">✕</span></div>
+    <div class="mb">
+      <div class="al al-i" style="margin-bottom:10px">已选 <strong>{{ asm.sel.length }}</strong> 个（已在方案中的不可重复添加）</div>
+      <div class="sw" style="margin-bottom:10px"><span class="sicon">🔍</span><input class="si" style="width:100%" v-model="asm.q" placeholder="搜索指标..."></div>
+      <table>
+        <thead><tr><th style="width:36px"><input type="checkbox" @change="toggleAllAsm" :checked="asm.sel.length===asmAvail.length&&asmAvail.length>0"></th><th>指标名称</th><th>类型</th><th>计分规则摘要</th></tr></thead>
+        <tbody>
+          <tr v-for="m in asmFiltered" :key="m.id" :style="asmInScheme(m)?'opacity:.4;background:var(--g50)':''">
+            <td><input type="checkbox" :disabled="asmInScheme(m)" :checked="asm.sel.includes(m.id)" @change="toggleAsm(m)"></td>
+            <td>
+              <div style="font-weight:600">{{ m.name }}</div>
+              <div style="font-size:11px;color:var(--g400)">{{ m.code }}</div>
+            </td>
+            <td><span class="badge" :class="typeConf[m.type].badgeCls" style="font-size:10px">{{ typeConf[m.type].icon }} {{ typeConf[m.type].label }}</span></td>
+            <td style="font-size:11px;color:var(--g500)">{{ scoringSummary(m) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="mf">
+      <button class="btn bo" @click="asm.show=false">取消</button>
+      <button class="btn bp" :disabled="asm.sel.length===0" @click="confirmAsm">添加 {{ asm.sel.length }} 个指标</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-wrap">
+  <div v-for="t in toasts" :key="t.id" class="toast"
+       :style="{background:t.type==='success'?'#065F46':t.type==='error'?'#991B1B':'#1D4ED8',color:'#fff'}">
+    {{ t.type==='success'?'✅':t.type==='error'?'❌':'ℹ️' }} {{ t.msg }}
+  </div>
+</div>
+
+</div><!-- #app -->
+
+<script>
+const {createApp,ref,reactive,computed,watch} = Vue;
+
+createApp({setup(){
+  const page = ref('metrics');
+
+  // ── 类型配置字典 ──
+  const typeConf = {
+    positive_linear:   {label:'正向定量型', icon:'📈', badgeCls:'type-pos', bg:'#F0FDF4', border:'#BBF7D0', color:'#15803D', desc:'销售额、利润率、拉新人数'},
+    negative_deduction:{label:'逆向扣分型', icon:'📉', badgeCls:'type-neg', bg:'#FFF1F2', border:'#FECDD3', color:'#991B1B', desc:'客诉次数、Bug数、事故次数'},
+    boolean_milestone: {label:'里程碑型',   icon:'✅', badgeCls:'type-bool', bg:'#EFF6FF', border:'#BFDBFE', color:'#1D4ED8', desc:'系统上线、完成培训'},
+    subjective_rating: {label:'主观评价型', icon:'⭐', badgeCls:'type-subj', bg:'#F5F3FF', border:'#DDD6FE', color:'#5B21B6', desc:'协作能力、领导力、价值观'},
+  };
+  const typeList = Object.entries(typeConf).map(([key,v])=>({key,...v}));
+
+  const COLORS = ['#2563EB','#059669','#D97706','#7C3AED','#DC2626','#0891B2','#DB2777','#65A30D'];
+  const gradeColor = {S:'#D97706',A:'#059669',B:'#2563EB',C:'#D97706',D:'#DC2626'};
+
+  // ── 考核周期 ──
+  const activePeriodId = ref('p1');
+  const periods = ref([
+    {id:'p1',name:'2026-Q1（当前）'},
+    {id:'p2',name:'2025-Q4'},
+    {id:'p3',name:'2025-Q3'},
+  ]);
+
+  // ── 部门 ──
+  const depts = ref([
+    {id:'SALES',name:'销售部'},
+    {id:'RD',name:'研发部'},
+    {id:'OPS',name:'运营部'},
+  ]);
+
+  // ── KPI 指标库 ──
+  const metrics = ref([
+    {id:'m1',code:'kpi_sales_revenue', name:'季度销售额',       type:'positive_linear',   unit:'元',  desc:'季度实际销售额与目标销售额的完成情况',     active:true, rule:{threshold_ratio:0.6,cap_ratio:1.2,accelerator:1.5}},
+    {id:'m2',code:'kpi_complaints',    name:'客户有效投诉次数',  type:'negative_deduction', unit:'次',  desc:'季度内经核实的客户有效投诉发生次数',       active:true, rule:{base_score:100,deduction_per_unit:20,floor_score:0}},
+    {id:'m3',code:'kpi_teamwork',      name:'跨部门协作度',      type:'subjective_rating',  unit:'等级',desc:'跨部门协作满意度，由相关部门负责人评价',   active:true, rule:{rating_map:{S:100,A:90,B:75,C:60,D:0}}},
+    {id:'m4',code:'kpi_delivery_rate', name:'项目按时交付率',    type:'positive_linear',   unit:'%',   desc:'项目里程碑节点按时完成的比例',             active:true, rule:{threshold_ratio:0.7,cap_ratio:1.1,accelerator:1.0}},
+    {id:'m5',code:'kpi_code_quality',  name:'代码质量评分',      type:'subjective_rating',  unit:'等级',desc:'技术评审团队对代码质量的综合评分',         active:true, rule:{rating_map:{S:100,A:88,B:75,C:55,D:0}}},
+    {id:'m6',code:'kpi_system_launch', name:'核心系统按时上线',  type:'boolean_milestone',  unit:'是/否',desc:'本季度指定核心系统是否按期完成上线验收',   active:true, rule:{full_score:100,pass_criteria:'系统在计划日期前完成上线验收'}},
+    {id:'m7',code:'kpi_bugs',          name:'线上严重 Bug 数',   type:'negative_deduction', unit:'个',  desc:'P0/P1 级别线上故障发生次数',              active:true, rule:{base_score:100,deduction_per_unit:25,floor_score:0}},
+    {id:'m8',code:'kpi_new_customers', name:'新客户开发数',      type:'positive_linear',   unit:'个',  desc:'季度新签约客户数量',                       active:true, rule:{threshold_ratio:0.5,cap_ratio:1.3,accelerator:2.0}},
+  ]);
+
+  const mSearch = ref('');
+  const mFilter = ref('');
+  const filteredMetrics = computed(()=>metrics.value.filter(m=>{
+    const q=mSearch.value.toLowerCase();
+    return (!q||m.name.includes(q)||m.code.includes(q))&&(!mFilter.value||m.type===mFilter.value);
+  }));
+
+  function getMetric(id){ return metrics.value.find(m=>m.id===id); }
+
+  function scoringSummary(m){
+    if(!m) return '—';
+    const r=m.rule;
+    if(m.type==='positive_linear') return `起步${(r.threshold_ratio*100).toFixed(0)}%，封顶${(r.cap_ratio*100).toFixed(0)}分，加速×${r.accelerator}`;
+    if(m.type==='negative_deduction') return `基础${r.base_score}分，每次扣${r.deduction_per_unit}分，保底${r.floor_score}分`;
+    if(m.type==='boolean_milestone') return `完成得${r.full_score}分，未完成0分`;
+    if(m.type==='subjective_rating') return `S=${r.rating_map.S} A=${r.rating_map.A} B=${r.rating_map.B} C=${r.rating_map.C} D=${r.rating_map.D}`;
+    return '—';
+  }
+
+  function formulaPreview(f){
+    if(!f||!f.rule) return '';
+    const r=f.rule;
+    if(f.type==='positive_linear') return `完成率 = 实际值 / 目标值\n<span class='fwarn'>if</span> 完成率 &lt; <em>${(r.threshold_ratio*100).toFixed(0)}%</em>  →  得分 = <em class='fwarn'>0</em>（未达起步线）\n<span class='fwarn'>elif</span> 完成率 ≤ <em>100%</em>       →  得分 = 完成率 × 100\n<span class='fwarn'>else</span>                         →  得分 = 100 + (完成率 − 100%) × 100 × <em>${r.accelerator}</em>\n最终得分 = <span class='fwarn'>min</span>(得分, <em>${(r.cap_ratio*100).toFixed(0)}分</em>)  ← 封顶`;
+    if(f.type==='negative_deduction') return `得分 = <em>${r.base_score}</em> − 发生次数 × <em>${r.deduction_per_unit}</em>\n最终得分 = <span class='fwarn'>max</span>(得分, <em>${r.floor_score}</em>)  ← 保底，不为负`;
+    if(f.type==='boolean_milestone') return `<span class='fwarn'>if</span> 完成 == <em>True</em>   →  得分 = <em class='fval'>${r.full_score}分</em>\n<span class='fwarn'>else</span>                  →  得分 = <em class='fwarn'>0分</em>`;
+    if(f.type==='subjective_rating') return `等级 → 分数映射（由主管录入等级，系统查表转换）\nS → <em>${r.rating_map.S}</em>   A → <em>${r.rating_map.A}</em>   B → <em>${r.rating_map.B}</em>   C → <em>${r.rating_map.C}</em>   D → <em>${r.rating_map.D}</em>`;
+    return '';
+  }
+
+  // 指标 Modal
+  const mm = reactive({show:false,isEdit:false,f:{}});
+  function defaultRule(type){
+    if(type==='positive_linear') return {threshold_ratio:0.6,cap_ratio:1.2,accelerator:1.5};
+    if(type==='negative_deduction') return {base_score:100,deduction_per_unit:10,floor_score:0};
+    if(type==='boolean_milestone') return {full_score:100,pass_criteria:''};
+    return {rating_map:{S:100,A:90,B:75,C:60,D:0}};
+  }
+  watch(()=>mm.f.type,(t)=>{ if(t&&!mm.isEdit) mm.f.rule=defaultRule(t); });
+  function openMModal(m=null){
+    mm.isEdit=!!m;
+    mm.f = m ? JSON.parse(JSON.stringify(m)) : {code:'',name:'',type:'positive_linear',unit:'',desc:'',active:true,rule:defaultRule('positive_linear')};
+    mm.show=true;
+  }
+  function saveMetric(){
+    if(!mm.f.code||!mm.f.name){showToast('请填写编码和名称','error');return;}
+    if(!mm.isEdit&&metrics.value.find(m=>m.code===mm.f.code)){showToast('编码已存在','error');return;}
+    if(!mm.isEdit) metrics.value.push({...mm.f,id:'m'+Date.now()});
+    else { const i=metrics.value.findIndex(m=>m.id===mm.f.id); if(i>=0) metrics.value[i]=JSON.parse(JSON.stringify(mm.f)); }
+    mm.show=false;
+    showToast(mm.isEdit?'指标已更新':'指标已创建');
+  }
+  function delMetric(m){ if(!confirm(`删除指标「${m.name}」？`)) return; metrics.value=metrics.value.filter(x=>x.id!==m.id); showToast('已删除'); }
+
+  // ── 考核方案 ──
+  const selScheme = ref(null);
+  const schemes = ref([
+    {id:'sch1',name:'销售部考核方案',deptId:'SALES',deptName:'销售部',posPattern:'',
+     items:[{mid:'m1',weight:60,target:1000000},{mid:'m2',weight:20,target:0},{mid:'m3',weight:20,target:null}]},
+    {id:'sch2',name:'研发部考核方案',deptId:'RD',deptName:'研发部',posPattern:'',
+     items:[{mid:'m4',weight:40,target:90},{mid:'m5',weight:30,target:null},{mid:'m6',weight:15,target:null},{mid:'m7',weight:15,target:0}]},
+  ]);
+  const curScheme = computed(()=>schemes.value.find(s=>s.id===selScheme.value)||null);
+  function schTotalW(s){ return s.items.reduce((sum,i)=>sum+(Number(i.weight)||0),0); }
+
+  const sm = reactive({show:false,isEdit:false,f:{}});
+  function openSchModal(s=null){
+    sm.isEdit=!!s;
+    sm.f = s?{...s}:{name:'',deptId:'',deptName:'',posPattern:''};
+    sm.show=true;
+  }
+  function saveScheme(){
+    if(!sm.f.name){showToast('请填写方案名称','error');return;}
+    sm.f.deptName = depts.value.find(d=>d.id===sm.f.deptId)?.name||'';
+    if(!sm.isEdit) schemes.value.push({...sm.f,id:'sch'+Date.now(),items:[]});
+    else { const i=schemes.value.findIndex(s=>s.id===sm.f.id); if(i>=0) Object.assign(schemes.value[i],sm.f); }
+    sm.show=false;
+    showToast(sm.isEdit?'方案已更新':'方案已创建');
+  }
+  function delScheme(s){ if(!confirm(`删除方案「${s.name}」？`)) return; schemes.value=schemes.value.filter(x=>x.id!==s.id); selScheme.value=null; showToast('已删除'); }
+
+  const asm = reactive({show:false,q:'',sel:[]});
+  const asmAvail = computed(()=>metrics.value.filter(m=>m.active&&!asmInScheme(m)));
+  const asmFiltered = computed(()=>{
+    const q=asm.q.toLowerCase();
+    return metrics.value.filter(m=>m.active&&(!q||m.name.includes(q)||m.code.includes(q)));
+  });
+  function asmInScheme(m){ return curScheme.value?.items.some(x=>x.mid===m.id); }
+  function openAddToScheme(){ asm.sel=[];asm.q='';asm.show=true; }
+  function toggleAsm(m){ if(asmInScheme(m)) return; const i=asm.sel.indexOf(m.id); i<0?asm.sel.push(m.id):asm.sel.splice(i,1); }
+  function toggleAllAsm(e){ asm.sel = e.target.checked?asmAvail.value.map(m=>m.id):[]; }
+  function confirmAsm(){
+    metrics.value.filter(m=>asm.sel.includes(m.id)).forEach(m=>{
+      curScheme.value.items.push({mid:m.id,weight:0,target:m.type==='positive_linear'?100:m.type==='negative_deduction'?0:null});
+    });
+    asm.show=false;
+    showToast(`已添加 ${asm.sel.length} 个指标，请设置权重`);
+  }
+
+  // ── 数据录入 ──
+  const employees = ref([
+    {id:'Emp_001',name:'张伟',deptId:'SALES',deptName:'销售部',level:'P5'},
+    {id:'Emp_002',name:'李静',deptId:'SALES',deptName:'销售部',level:'P4'},
+    {id:'Emp_003',name:'王磊',deptId:'SALES',deptName:'销售部',level:'P4'},
+    {id:'Emp_004',name:'陈浩',deptId:'RD',deptName:'研发部',level:'P6'},
+    {id:'Emp_005',name:'刘芳',deptId:'RD',deptName:'研发部',level:'P5'},
+    {id:'Emp_006',name:'赵强',deptId:'RD',deptName:'研发部',level:'P4'},
+  ]);
+  const actuals = reactive({
+    'Emp_001':{kpi_sales_revenue:1150000,kpi_complaints:1,kpi_teamwork:'B'},
+    'Emp_002':{kpi_sales_revenue:920000, kpi_complaints:0,kpi_teamwork:'A'},
+    'Emp_003':{kpi_sales_revenue:580000, kpi_complaints:3,kpi_teamwork:'C'},
+    'Emp_004':{kpi_delivery_rate:95, kpi_code_quality:'A',kpi_system_launch:true, kpi_bugs:0},
+    'Emp_005':{kpi_delivery_rate:82, kpi_code_quality:'B',kpi_system_launch:true, kpi_bugs:1},
+    'Emp_006':{kpi_delivery_rate:68, kpi_code_quality:'C',kpi_system_launch:false,kpi_bugs:2},
+  });
+  const entryDept = ref('');
+  const entryDeptList = computed(()=> entryDept.value ? depts.value.filter(d=>d.id===entryDept.value) : depts.value);
+  function entryScheme(deptId){ return schemes.value.find(s=>s.deptId===deptId)||null; }
+  function deptEmployees(deptId){ return employees.value.filter(e=>e.deptId===deptId); }
+
+  function importExcelSimulate(){
+    showToast('已模拟导入 Excel 数据，实际需配置 Excel MCP');
+  }
+
+  // ── 计算预览 ──
+  const calcDept = ref('');
+  const calcEmp = ref('');
+  const calcEmpList = computed(()=> calcDept.value ? employees.value.filter(e=>e.deptId===calcDept.value) : employees.value);
+  watch(calcDept,()=>calcEmp.value='');
+
+  function calcMetricScore(m, actual){
+    const r = m.rule;
+    if(actual===null||actual===undefined||actual===''){
+      return {score:null,note:'未录入'};
+    }
+    if(m.type==='positive_linear'){
+      const ratio = actual/1; // actual already a ratio or number, target set in scheme
+      // find target from scheme
+      const sch = schemes.value.find(s=>s.deptId===employees.value.find(e=>e.id===calcEmp.value)?.deptId);
+      const item = sch?.items.find(i=>i.mid===m.id);
+      const target = item?.target||100;
+      const completion = actual/target;
+      if(completion < r.threshold_ratio) return {score:0,note:`完成率${(completion*100).toFixed(1)}% < 起步线${(r.threshold_ratio*100).toFixed(0)}%，计0分`};
+      let raw;
+      if(completion<=1.0) raw = completion*100;
+      else raw = 100+(completion-1.0)*100*(r.accelerator||1);
+      const final = Math.min(raw, r.cap_ratio*100);
+      return {score:parseFloat(final.toFixed(2)), note:`完成率${(completion*100).toFixed(1)}%${raw>r.cap_ratio*100?'，触及封顶':''}${completion>1?'，超额加速×'+r.accelerator:''}`};
+    }
+    if(m.type==='negative_deduction'){
+      const deducted=actual*r.deduction_per_unit;
+      const raw=r.base_score-deducted;
+      const final=Math.max(raw,r.floor_score);
+      return {score:final,note:`${r.base_score}−${actual}×${r.deduction_per_unit}=${raw}${raw<r.floor_score?'，保底'+r.floor_score:''}`};
+    }
+    if(m.type==='boolean_milestone'){
+      const done=actual===true||actual==='true'||actual===1;
+      return {score:done?r.full_score:0,note:done?`✅ 已完成 → ${r.full_score}分`:'❌ 未完成 → 0分'};
+    }
+    if(m.type==='subjective_rating'){
+      const s=r.rating_map[actual];
+      return {score:s??null,note:`等级 ${actual} → ${s??'无效'}分`};
+    }
+    return {score:0,note:'未知类型'};
+  }
+
+  const calcResult = computed(()=>{
+    if(!calcEmp.value) return {total:0,grade:'B',rows:[]};
+    const emp = employees.value.find(e=>e.id===calcEmp.value);
+    if(!emp) return {total:0,grade:'B',rows:[]};
+    const sch = schemes.value.find(s=>s.deptId===emp.deptId);
+    if(!sch) return {total:0,grade:'B',rows:[]};
+    const empActuals = actuals[calcEmp.value]||{};
+    let total=0;
+    const rows = sch.items.map(item=>{
+      const m = getMetric(item.mid);
+      if(!m) return null;
+      const actual = empActuals[m.code];
+      const {score,note} = calcMetricScore(m, actual);
+      const weighted = score!=null ? score*item.weight/100 : 0;
+      total += weighted;
+      return {mid:m.id,name:m.name,type:m.type,weight:item.weight,actual,score,note};
+    }).filter(Boolean);
+    const grade = total>=120?'S':total>=100?'A':total>=80?'B':total>=60?'C':'D';
+    return {total:parseFloat(total.toFixed(2)),grade,rows};
+  });
+
+  // ── 等级配置 ──
+  const DEFAULT_GRADES = [
+    {code:'S',name:'卓越超越',min:120,max:200,mult:1.5,distMin:0,distMax:10},
+    {code:'A',name:'优秀达成',min:100,max:120,mult:1.2,distMin:0,distMax:20},
+    {code:'B',name:'正常达成',min:80, max:100,mult:1.0,distMin:0,distMax:60},
+    {code:'C',name:'部分达成',min:60, max:80, mult:0.7,distMin:0,distMax:15},
+    {code:'D',name:'未达成',  min:0,  max:60, mult:0.0,distMin:0,distMax:5},
+  ];
+  const grades = ref(JSON.parse(JSON.stringify(DEFAULT_GRADES)));
+  const gradeErr = ref('');
+  const distErr = ref('');
+  function validateGrades(){
+    const sorted=[...grades.value].sort((a,b)=>b.max-a.max);
+    for(let i=0;i<sorted.length-1;i++){
+      if(sorted[i].min!==sorted[i+1].max){gradeErr.value=`区间不连续：${sorted[i].code}(${sorted[i].min}) 与 ${sorted[i+1].code}(${sorted[i+1].max})`; return;}
+    }
+    gradeErr.value='';
+  }
+  function validateDist(){
+    for(const g of grades.value){ if(g.distMin>g.distMax){distErr.value=`${g.code}: 最小比例 > 最大比例`;return;} }
+    const s=grades.value.reduce((sum,g)=>sum+g.distMax,0);
+    if(s<100){distErr.value=`最大比例之和=${s}%，须≥100%`;return;}
+    distErr.value='';
+  }
+  function resetGrades(){ grades.value=JSON.parse(JSON.stringify(DEFAULT_GRADES)); validateGrades(); validateDist(); }
+
+  function gradeNameOf(g){ return grades.value.find(x=>x.code===g)?.name||'—'; }
+  function bonusOf(g){ return grades.value.find(x=>x.code===g)?.mult??'—'; }
+
+  // ── AI Prompt 生成 ──
+  const generatedPrompt = computed(()=>{
+    if(!calcEmp.value) return '';
+    const emp = employees.value.find(e=>e.id===calcEmp.value);
+    if(!emp) return '';
+    const r = calcResult.value;
+    const gradeName = gradeNameOf(r.grade);
+    const sch = schemes.value.find(s=>s.deptId===emp.deptId);
+    if(!sch) return '该员工暂无考核方案';
+    const empActuals = actuals[calcEmp.value]||{};
+
+    let lines = [];
+    lines.push(`员工 ${emp.name}（${emp.id}）本季度综合 KPI 得分 ${r.total.toFixed(1)} 分，绩效评级 ${r.grade}（${gradeName}）。`);
+    lines.push(`本次考核周期：${periods.value.find(p=>p.id===activePeriodId.value)?.name||activePeriodId.value}，考核方案：${sch.name}。\n`);
+    lines.push('核心分析点：');
+    r.rows.forEach((row,i)=>{
+      const item = sch.items.find(x=>x.mid===row.mid);
+      const m = getMetric(row.mid);
+      if(!m) return;
+      let detail='';
+      if(m.type==='positive_linear'){
+        const target = item?.target;
+        const actual = empActuals[m.code];
+        const ratio = target&&actual?(actual/target*100).toFixed(1)+'%':'—';
+        detail = `目标 ${target}${m.unit}，实际完成 ${actual??'未录入'}${m.unit}（完成率 ${ratio}），原始得分 ${row.score?.toFixed(1)??'—'} 分`;
+      } else if(m.type==='negative_deduction'){
+        const actual = empActuals[m.code];
+        detail = `发生 ${actual??0} ${m.unit}，扣减后得分 ${row.score?.toFixed(1)??'—'} 分（满分 ${m.rule.base_score} 分）`;
+      } else if(m.type==='boolean_milestone'){
+        const done = empActuals[m.code]===true;
+        detail = done?`已完成，得 ${m.rule.full_score} 分`:`未完成，得 0 分`;
+      } else if(m.type==='subjective_rating'){
+        const rating = empActuals[m.code];
+        detail = `主管评级为 ${rating||'未录入'}（${row.score?.toFixed(0)??'—'} 分，满分 ${Math.max(...Object.values(m.rule.rating_map))} 分）`;
+      }
+      lines.push(`${i+1}. 【${row.name}】（权重 ${row.weight}%）：${detail}，加权贡献 ${row.score!=null?(row.score*row.weight/100).toFixed(2):'—'} 分。`);
+    });
+    lines.push(`\n综合加权总分：${r.total.toFixed(2)} 分 → 绩效等级：${r.grade}（${gradeName}），奖金系数：×${bonusOf(r.grade)}。`);
+    lines.push('\n---');
+    lines.push('请基于以上结构化数据，生成一段 150-200 字的绩效面谈评价。');
+    lines.push('要求：');
+    lines.push('① 用第二人称（"你"）直接对话，语气专业、正向、温和；');
+    lines.push('② 明确肯定表现突出的指标，指出需改进的具体不足；');
+    lines.push('③ 结合等级给出下一季度 2-3 条可落地的改进建议；');
+    lines.push('④ 【严格禁止】自行更改任何已计算的分数、比率或等级——计算已由 Python 引擎完成，AI 只负责文字评价。');
+    return lines.join('\n');
+  });
+
+  function copyPrompt(){
+    navigator.clipboard.writeText(generatedPrompt.value).then(()=>showToast('Prompt 已复制到剪贴板'));
+  }
+
+  function exportEmpJSON(){
+    if(!calcEmp.value) return;
+    const emp = employees.value.find(e=>e.id===calcEmp.value);
+    const sch = schemes.value.find(s=>s.deptId===emp?.deptId);
+    if(!emp||!sch) return;
+    const empActuals = actuals[calcEmp.value]||{};
+    const kpi_list = sch.items.map(item=>{
+      const m = getMetric(item.mid);
+      if(!m) return null;
+      const actual = empActuals[m.code];
+      const base = {metric_code:m.code,metric_name:m.name,type:m.type,weight:item.weight/100,scoring_rule:m.rule};
+      if(m.type==='subjective_rating') return {...base,actual_rating:actual};
+      if(m.type==='boolean_milestone') return {...base,target:true,actual:!!actual};
+      return {...base,target:item.target,actual:actual??null};
+    }).filter(Boolean);
+    const data = {employee_id:emp.id,employee_name:emp.name,period:activePeriodId.value,kpi_list,
+                  result:{total_score:calcResult.value.total,grade:calcResult.value.grade}};
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;a.download=`kpi-${emp.id}-${activePeriodId.value}.json`;a.click();
+    URL.revokeObjectURL(url);
+    showToast(`已导出 ${emp.name} 的 KPI JSON`);
+  }
+
+  function exportJSON(){
+    const data={
+      export_time:new Date().toISOString(),
+      period:activePeriodId.value,
+      kpi_metrics:metrics.value,
+      appraisal_schemes:schemes.value,
+      grade_configs:grades.value,
+    };
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;a.download=`kpi-rules-${activePeriodId.value}.json`;a.click();
+    URL.revokeObjectURL(url);
+    showToast('配置已导出');
+  }
+
+  // ── Toast ──
+  const toasts = ref([]);
+  function showToast(msg, type='success'){
+    const id = Date.now();
+    toasts.value.push({id,msg,type});
+    setTimeout(()=>toasts.value=toasts.value.filter(t=>t.id!==id), 2800);
+  }
+
+  // ── 导航 ──
+  const nav = [
+    {key:'metrics', icon:'📋', label:'KPI 指标库',   badge:()=>metrics.value.length},
+    {key:'schemes', icon:'📐', label:'考核方案',      badge:()=>schemes.value.length},
+    {key:'entry',   icon:'📝', label:'数据录入',      badge:()=>employees.value.length},
+    {key:'calc',    icon:'🔢', label:'计算预览',      badge:()=>'AI'},
+    {key:'grades',  icon:'🎯', label:'等级规则',      badge:()=>grades.value.length},
+  ];
+
+  validateGrades(); validateDist();
+
+  return {
+    page,nav,typeConf,typeList,COLORS,gradeColor,
+    activePeriodId,periods,depts,
+    metrics,mSearch,mFilter,filteredMetrics,getMetric,scoringSummary,formulaPreview,
+    mm,openMModal,saveMetric,delMetric,
+    schemes,selScheme,curScheme,schTotalW,sm,openSchModal,saveScheme,delScheme,
+    asm,asmAvail,asmFiltered,asmInScheme,openAddToScheme,toggleAsm,toggleAllAsm,confirmAsm,
+    entryDept,entryDeptList,entryScheme,deptEmployees,actuals,importExcelSimulate,
+    employees,calcDept,calcEmp,calcEmpList,calcResult,gradeNameOf,bonusOf,
+    generatedPrompt,copyPrompt,exportEmpJSON,
+    grades,gradeErr,distErr,validateGrades,validateDist,resetGrades,
+    exportJSON,toasts,showToast,
+  };
+}}).mount('#app');
+</script>
+</body>
+</html>
